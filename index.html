@@ -2,22 +2,32 @@
 <html lang="pt-BR" data-theme="auto" data-motion="on">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b12" />
-  <meta name="description" content="PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR." />
-  <title>Meu Painel Mental</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+  <meta name="description" content="Painel Mental — PWA local-first para afirmações, crenças, insights, visual board e prática guiada com TTS pt-BR." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Painel Mental" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="msapplication-tap-highlight" content="no" />
+  <title>Painel Mental</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icons/icon-192.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+  <link rel="icon" href="./icon-192.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon-192.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div id="app" class="app">
     <main id="main" class="main" aria-live="polite"></main>
 
-    <aside id="miniPlayer" class="mini-player" hidden aria-label="Player de leitura em voz alta"></aside>
+    <aside id="miniPlayer" class="mini-player" hidden aria-label="Player de leitura"></aside>
 
-    <button id="fab" class="fab" type="button" aria-label="Adicionar conteúdo">
+    <button id="fab" class="fab" type="button" aria-label="Adicionar">
       <span class="i i-plus" aria-hidden="true"></span>
     </button>
 
