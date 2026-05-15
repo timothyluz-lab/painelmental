@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="auto" data-motion="on">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b12" />
+  <meta name="description" content="PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR." />
+  <title>Meu Painel Mental</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icons/icon-192.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <main id="main" class="main" aria-live="polite"></main>
+
+    <aside id="miniPlayer" class="mini-player" hidden aria-label="Player de leitura em voz alta"></aside>
+
+    <button id="fab" class="fab" type="button" aria-label="Adicionar conteúdo">
+      <span class="i i-plus" aria-hidden="true"></span>
+    </button>
+
+    <nav id="bottomNav" class="bottom-nav" aria-label="Navegação principal">
+      <button type="button" data-route="today" class="active"><span class="i i-home"></span><small>Hoje</small></button>
+      <button type="button" data-route="practice"><span class="i i-play"></span><small>Praticar</small></button>
+      <button type="button" data-route="library"><span class="i i-library"></span><small>Biblioteca</small></button>
+      <button type="button" data-route="board"><span class="i i-image"></span><small>Board</small></button>
+      <button type="button" data-route="settings"><span class="i i-settings"></span><small>Ajustes</small></button>
+    </nav>
+
+    <div id="sheetBackdrop" class="sheet-backdrop" hidden>
+      <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div>
+            <p id="sheetKicker" class="kicker">Novo</p>
+            <h2 id="sheetTitle">Adicionar</h2>
+          </div>
+          <button id="closeSheet" class="icon-btn" type="button" aria-label="Fechar">
+            <span class="i i-x"></span>
+          </button>
+        </header>
+        <div id="sheetBody" class="sheet-body"></div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script src="./app.js" defer></script>
+</body>
+</html>
