@@ -1,23 +1,24 @@
 {
-  "name": "Meu Painel Mental Premium",
-  "short_name": "Painel Mental",
-  "description": "PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR.",
+  "name": "Painel Mental",
+  "short_name": "Painel",
+  "description": "Reprograme sua mente com intenção.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#030409",
-  "theme_color": "#7c3aed",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "orientation": "portrait-primary",
   "lang": "pt-BR",
+  "categories": ["lifestyle", "health"],
   "icons": [
     {
-      "src": "./icons/icon-192.svg",
+      "src": "./icon-192.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon-512.svg",
+      "src": "./icon-512.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"
