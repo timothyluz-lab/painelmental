@@ -22,6 +22,8 @@
       fontScale: 1,
       motion: "on",
       haptics: true,
+      onboarded: false,
+      reminderTime: "",
       tts: { voiceURI: "", rate: 0.94, pitch: 1, volume: 1 }
     },
     affirmations: [],
@@ -212,6 +214,7 @@
           <div class="hero-actions">
             <button class="primary-btn" data-action="start-quick">${icon("play", "fill")} Praticar</button>
             <button class="ghost-btn" data-action="speak-today">${icon("speaker-high")} Ouvir</button>
+            ${aff ? `<button class="ghost-btn" data-share-affirmation="${aff.id}">${icon("share-network")} Compartilhar</button>` : ""}
           </div>
         </article>
 
@@ -478,12 +481,32 @@
           </section>
 
           <section class="card">
+            <h3>Lembrete diário</h3>
+            <p>Notificação local no horário escolhido.</p>
+            <div class="form-grid" style="margin-top: var(--s-3)">
+              <div class="field">
+                <label>Horário</label>
+                <input id="reminderTimeField" type="time" value="${esc(s.reminderTime || "")}">
+              </div>
+              ${s.reminderTime ? `<button class="ghost-btn" data-action="clear-reminder">${icon("bell-slash")} Desativar lembrete</button>` : ""}
+            </div>
+          </section>
+
+          <section class="card">
             <h3>Vibração</h3>
             <p>Feedback tátil em interações (em dispositivos compatíveis).</p>
             <div class="card-actions">
               <button class="${s.haptics ? "primary-btn" : "ghost-btn"}" data-action="toggle-haptics">
                 ${icon(s.haptics ? "check" : "x")} ${s.haptics ? "Ativada" : "Desativada"}
               </button>
+            </div>
+          </section>
+
+          <section class="card">
+            <h3>Pacotes iniciais</h3>
+            <p>Adicione conjuntos prontos de afirmações e crenças.</p>
+            <div class="card-actions">
+              ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="ghost-btn" data-template="${k}">${icon(t.icon)} ${esc(t.label)}</button>`).join("")}
             </div>
           </section>
 
@@ -537,7 +560,7 @@
 
   /* ─── Cards ─── */
   function affirmationCard(item, compact = false) {
-    return `<article class="card">
+    return `<article class="card pressable" data-press-context="affirmation:${item.id}">
       <p class="kicker">Afirmação</p>
       <div class="quote-text">${esc(item.text || item.title || "")}</div>
       ${meta(item)}
@@ -545,8 +568,8 @@
         <button class="ghost-btn" data-speak-affirmation="${item.id}">${icon("speaker-high")}</button>
         ${compact ? "" : `
           <button class="icon-btn" data-fav="affirmations:${item.id}" aria-label="Favorito">${icon(item.favorite ? "star" : "star", item.favorite ? "fill" : "light")}</button>
+          <button class="icon-btn" data-share-affirmation="${item.id}" aria-label="Compartilhar">${icon("share-network")}</button>
           <button class="icon-btn" data-edit="affirmation:${item.id}" aria-label="Editar">${icon("pencil-simple")}</button>
-          <button class="icon-btn" data-del="affirmations:${item.id}" aria-label="Excluir" style="color:var(--bad)">${icon("trash")}</button>
         `}
       </div>
     </article>`;
@@ -554,7 +577,7 @@
 
   function beliefCard(item, compact = false) {
     const intensity = Math.max(0, Math.min(10, Number(item.intensity || 0))) * 10;
-    return `<article class="card">
+    return `<article class="card pressable" data-press-context="belief:${item.id}">
       <p class="kicker">${esc(labelBeliefType(item.type))}</p>
       <h3>${esc(item.title || item.current || "Crença")}</h3>
       <div class="belief-pair">
@@ -568,14 +591,13 @@
         ${compact ? "" : `
           <button class="icon-btn" data-fav="beliefs:${item.id}" aria-label="Favorito">${icon("star", item.favorite ? "fill" : "light")}</button>
           <button class="icon-btn" data-edit="belief:${item.id}" aria-label="Editar">${icon("pencil-simple")}</button>
-          <button class="icon-btn" data-del="beliefs:${item.id}" aria-label="Excluir" style="color:var(--bad)">${icon("trash")}</button>
         `}
       </div>
     </article>`;
   }
 
   function insightCard(item, compact = false) {
-    return `<article class="card">
+    return `<article class="card pressable" data-press-context="insight:${item.id}">
       <p class="kicker">Insight</p>
       <h3>${esc(item.title || "Insight")}</h3>
       <p>${esc(item.text || "")}</p>
@@ -585,7 +607,6 @@
         ${compact ? "" : `
           <button class="icon-btn" data-fav="insights:${item.id}" aria-label="Favorito">${icon("star", item.favorite ? "fill" : "light")}</button>
           <button class="icon-btn" data-edit="insight:${item.id}" aria-label="Editar">${icon("pencil-simple")}</button>
-          <button class="icon-btn" data-del="insights:${item.id}" aria-label="Excluir" style="color:var(--bad)">${icon("trash")}</button>
         `}
       </div>
     </article>`;
@@ -1029,6 +1050,10 @@
       if (b) setRoute(b.dataset.route);
     });
 
+    /* Onboarding */
+    $("#onbNext")?.addEventListener("click", advanceOnboarding);
+    $("#onbSkip")?.addEventListener("click", () => { haptic("light"); finishOnboarding(); });
+
     $("#fab").addEventListener("click", () => {
       haptic("light");
       if (route === "board") imageForm();
@@ -1040,6 +1065,9 @@
     $("#closeSheet").addEventListener("click", () => { haptic("light"); closeSheet(); });
     sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
     sheet.addEventListener("close", () => { sheetBody.innerHTML = ""; });
+
+    /* Context menu */
+    ctxMenu.addEventListener("click", e => { if (e.target === ctxMenu) ctxMenu.close(); });
 
     /* Focus mode */
     $("#focusClose").addEventListener("click", () => { haptic("light"); closeFocus(); });
@@ -1090,6 +1118,7 @@
           },
           "test-tts": () => speakText("Esta é uma leitura de teste em português do Brasil.", "Teste"),
           "toggle-haptics": () => { state.settings.haptics = !state.settings.haptics; save(); render(); haptic("medium"); },
+          "clear-reminder": () => { state.settings.reminderTime = ""; save(); if (reminderTimer) clearTimeout(reminderTimer); render(); toast("Lembrete desativado"); },
           "export-all": exportAll,
           "import-json": () => $("#importFile")?.click(),
           "wipe": () => {
@@ -1110,6 +1139,8 @@
 
       const speakAff = e.target.closest("[data-speak-affirmation]")?.dataset.speakAffirmation;
       if (speakAff) { const x = state.affirmations.find(i => i.id === speakAff); if (x) speakText(x.text, x.title || "Afirmação"); }
+      const shareAff = e.target.closest("[data-share-affirmation]")?.dataset.shareAffirmation;
+      if (shareAff) { const x = state.affirmations.find(i => i.id === shareAff); if (x) shareAffirmation(x); }
       const speakBel = e.target.closest("[data-speak-belief]")?.dataset.speakBelief;
       if (speakBel) { const x = state.beliefs.find(i => i.id === speakBel); if (x) speakText(`${x.current || ""}. ${x.newBelief || ""}. ${x.script || ""}`, x.title || "Crença"); }
       const speakIns = e.target.closest("[data-speak-insight]")?.dataset.speakInsight;
@@ -1150,6 +1181,14 @@
 
       const color = e.target.closest("[data-color]")?.dataset.color;
       if (color) { haptic("light"); state.settings.primary = color; save(); render(); }
+
+      const tplKey = e.target.closest("[data-template]")?.dataset.template;
+      if (tplKey) {
+        if (confirm(`Adicionar pacote "${TEMPLATES[tplKey]?.label}"?`)) {
+          applyTemplates([tplKey]);
+          save(); haptic("success"); toast("Pacote adicionado"); render();
+        }
+      }
     });
 
     document.addEventListener("input", e => {
@@ -1181,6 +1220,11 @@
       if (e.target.id === "themeField") { state.settings.theme = e.target.value; save(); render(); }
       if (e.target.id === "motionField") { state.settings.motion = e.target.value; save(); render(); }
       if (e.target.id === "ttsVoiceField") { state.settings.tts.voiceURI = e.target.value; save(); }
+      if (e.target.id === "reminderTimeField") {
+        const t = e.target.value;
+        if (t) requestReminderPermission(t);
+        else { state.settings.reminderTime = ""; save(); if (reminderTimer) clearTimeout(reminderTimer); }
+      }
       if (e.target.id === "importFile" && e.target.files?.[0]) { importJson(e.target.files[0]); e.target.value = ""; }
     });
 
@@ -1279,8 +1323,500 @@
     }
   }
 
+  /* ═══════════════════════════════════════
+     TEMPLATES — starter content packs
+     ═══════════════════════════════════════ */
+  const TEMPLATES = {
+    abundancia: {
+      label: "Abundância",
+      icon: "coins",
+      desc: "Prosperidade e merecimento",
+      affirmations: [
+        "Eu mereço receber em abundância pelo valor que entrego.",
+        "Dinheiro flui até mim de formas esperadas e inesperadas.",
+        "Minha relação com dinheiro é leve, consciente e expansiva.",
+        "Eu vejo oportunidades onde outros veem obstáculos.",
+        "Eu sou um canal de prosperidade para mim e para os meus."
+      ],
+      beliefs: [
+        { current: "Dinheiro é difícil de ganhar", new: "Eu aprendo a criar valor e receber melhor a cada dia" },
+        { current: "Eu não mereço ter muito", new: "Eu mereço prosperidade na exata medida do que ofereço" }
+      ]
+    },
+    saude: {
+      label: "Saúde",
+      icon: "heartbeat",
+      desc: "Corpo, energia e vitalidade",
+      affirmations: [
+        "Meu corpo é forte, sábio e se cura naturalmente.",
+        "Eu honro meu corpo com escolhas que me nutrem.",
+        "Cada respiração me traz mais energia e clareza.",
+        "Meu sono é profundo e restaurador.",
+        "Eu cuido de mim com a mesma dedicação que cuido dos outros."
+      ],
+      beliefs: [
+        { current: "Não tenho tempo para mim", new: "Eu sou prioridade na minha agenda" },
+        { current: "Minha saúde é frágil", new: "Meu corpo responde com vitalidade ao cuidado que ofereço" }
+      ]
+    },
+    foco: {
+      label: "Disciplina",
+      icon: "target",
+      desc: "Foco e consistência",
+      affirmations: [
+        "Eu começo pequeno e volto rápido ao eixo.",
+        "Disciplina é o caminho que escolho por amor ao meu futuro.",
+        "Eu termino o que começo com presença e cuidado.",
+        "Hoje eu faço uma coisa importante muito bem feita.",
+        "Eu sou consistente, mesmo quando ninguém está vendo."
+      ],
+      beliefs: [
+        { current: "Eu sempre procrastino", new: "Eu começo pequeno e construo momentum" },
+        { current: "Não consigo manter o foco", new: "Eu treino minha atenção como treino qualquer músculo" }
+      ]
+    },
+    relacionamentos: {
+      label: "Relações",
+      icon: "users-three",
+      desc: "Vínculos saudáveis",
+      affirmations: [
+        "Eu atraio pessoas que vibram comigo em verdade e respeito.",
+        "Eu escuto antes de responder.",
+        "Eu sou amor recebendo amor.",
+        "Meus limites são uma forma de cuidado mútuo.",
+        "Eu me comunico com clareza, gentileza e firmeza."
+      ],
+      beliefs: [
+        { current: "Eu preciso agradar para ser amado", new: "Eu sou amado pelo que sou, não pelo que faço" },
+        { current: "Não posso confiar nas pessoas", new: "Eu escolho com discernimento quem entra na minha vida" }
+      ]
+    }
+  };
+
+  function applyTemplates(keys) {
+    const now = nowIso();
+    keys.forEach(k => {
+      const tpl = TEMPLATES[k];
+      if (!tpl) return;
+      tpl.affirmations.forEach(text => {
+        state.affirmations.push({
+          id: id(), title: text.slice(0, 54), text,
+          theme: tpl.label, category: "", tags: [],
+          favorite: false, createdAt: now, updatedAt: now
+        });
+      });
+      tpl.beliefs.forEach(b => {
+        state.beliefs.push({
+          id: id(), title: b.current.slice(0, 54), type: "transicao",
+          current: b.current, newBelief: b.new, trigger: "", root: "",
+          evidenceOld: "", evidenceNew: "", script: b.new, intensity: 5,
+          theme: tpl.label, category: "", tags: [],
+          favorite: false, createdAt: now, updatedAt: now
+        });
+      });
+      if (!state.themes.includes(tpl.label)) state.themes.push(tpl.label);
+    });
+  }
+
+  /* ═══════════════════════════════════════
+     ONBOARDING — 3-step first-run
+     ═══════════════════════════════════════ */
+  let onbStep = 0;
+  let onbName = "";
+  let onbTemplates = new Set();
+
+  function startOnboarding() {
+    onbStep = 0;
+    onbName = state.settings.userName || "";
+    onbTemplates = new Set();
+    const el = $("#onboarding");
+    if (!el) return;
+    el.hidden = false;
+    el.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    renderOnboarding();
+  }
+
+  function renderOnboarding() {
+    const stage = $("#onbStage");
+    const dots = $$("#onboarding .onb-dot");
+    dots.forEach((d, i) => d.classList.toggle("active", i === onbStep));
+    const nextBtn = $("#onbNext");
+    const skipBtn = $("#onbSkip");
+
+    if (onbStep === 0) {
+      stage.innerHTML = `
+        <div class="onb-icon">${icon("sparkle", "fill")}</div>
+        <h1 class="onb-title">Bem-vindo ao seu painel mental</h1>
+        <p class="onb-text">Um espaço silencioso para reprogramar afirmações, crenças e insights — tudo permanece no seu dispositivo.</p>
+      `;
+      nextBtn.innerHTML = `Começar ${icon("arrow-right")}`;
+      skipBtn.style.visibility = "hidden";
+    } else if (onbStep === 1) {
+      stage.innerHTML = `
+        <div class="onb-icon">${icon("user", "fill")}</div>
+        <h1 class="onb-title">Como gostaria de ser chamado?</h1>
+        <p class="onb-text">Para personalizar saudações ao longo do dia.</p>
+        <div class="onb-input">
+          <input id="onbNameInput" type="text" placeholder="Seu primeiro nome" maxlength="40" value="${esc(onbName)}" autofocus>
+        </div>
+      `;
+      setTimeout(() => $("#onbNameInput")?.focus(), 100);
+      $("#onbNameInput")?.addEventListener("input", e => { onbName = e.target.value; });
+      nextBtn.innerHTML = `Continuar ${icon("arrow-right")}`;
+      skipBtn.style.visibility = "visible";
+    } else if (onbStep === 2) {
+      stage.innerHTML = `
+        <div class="onb-icon">${icon("books", "fill")}</div>
+        <h1 class="onb-title">Quer começar com algum tema?</h1>
+        <p class="onb-text">Pacotes de afirmações e crenças prontas. Toque para selecionar.</p>
+        <div class="onb-templates">
+          ${Object.entries(TEMPLATES).map(([k, t]) => `
+            <button type="button" class="onb-tpl ${onbTemplates.has(k) ? "selected" : ""}" data-tpl="${k}">
+              ${icon(t.icon)}
+              <b>${esc(t.label)}</b>
+              <span>${esc(t.desc)}</span>
+            </button>
+          `).join("")}
+        </div>
+      `;
+      $$(".onb-tpl").forEach(b => b.addEventListener("click", () => {
+        const k = b.dataset.tpl;
+        if (onbTemplates.has(k)) onbTemplates.delete(k);
+        else onbTemplates.add(k);
+        haptic("light");
+        b.classList.toggle("selected");
+      }));
+      nextBtn.innerHTML = onbTemplates.size ? `Concluir ${icon("check")}` : `Pular e concluir ${icon("check")}`;
+      skipBtn.style.visibility = "visible";
+    }
+  }
+
+  function advanceOnboarding() {
+    haptic("light");
+    if (onbStep === 0) { onbStep = 1; renderOnboarding(); return; }
+    if (onbStep === 1) {
+      state.settings.userName = onbName.trim().slice(0, 40);
+      onbStep = 2; renderOnboarding(); return;
+    }
+    if (onbStep === 2) finishOnboarding();
+  }
+
+  function finishOnboarding() {
+    if (onbTemplates.size) applyTemplates([...onbTemplates]);
+    state.settings.onboarded = true;
+    save();
+    haptic("success");
+    $("#onboarding").hidden = true;
+    document.body.style.overflow = "";
+    toast(state.settings.userName ? `Bem-vindo, ${state.settings.userName.split(" ")[0]}` : "Tudo pronto");
+    render();
+  }
+
+  /* ═══════════════════════════════════════
+     SHARE — render affirmation as image
+     ═══════════════════════════════════════ */
+  async function shareAffirmation(item) {
+    haptic("medium");
+    const W = 1080, H = 1080;
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    // background
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, "#0a0a0c");
+    grad.addColorStop(1, "#1a1a2e");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // accent glow
+    const glow = ctx.createRadialGradient(W * 0.3, H * 0.2, 0, W * 0.3, H * 0.2, W * 0.6);
+    glow.addColorStop(0, "rgba(94,92,230,0.25)");
+    glow.addColorStop(1, "rgba(94,92,230,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // text wrap helper
+    const text = item.text || item.title || "";
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // dynamic font size based on text length
+    const len = text.length;
+    const fontSize = len > 180 ? 44 : len > 120 ? 56 : len > 70 ? 68 : 80;
+    ctx.font = `400 ${fontSize}px "Fraunces", Georgia, serif`;
+
+    const maxW = W * 0.78;
+    const words = text.split(" ");
+    const lines = [];
+    let line = "";
+    for (const w of words) {
+      const test = line ? line + " " + w : w;
+      if (ctx.measureText(test).width > maxW) {
+        if (line) lines.push(line);
+        line = w;
+      } else line = test;
+    }
+    if (line) lines.push(line);
+
+    const lineHeight = fontSize * 1.25;
+    const totalH = lines.length * lineHeight;
+    const startY = (H - totalH) / 2;
+    lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * lineHeight + lineHeight / 2));
+
+    // bottom signature
+    ctx.font = '500 28px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = "rgba(255,255,255,0.4)";
+    ctx.fillText("painel mental", W / 2, H - 80);
+
+    // open sheet with preview + actions
+    const dataUrl = canvas.toDataURL("image/png");
+    openSheet("Compartilhar", "Afirmação", `
+      <div class="share-preview">
+        <img src="${dataUrl}" alt="Preview" style="max-width:300px; border-radius: 16px; box-shadow: var(--shadow-md);">
+        <div class="card-actions" style="justify-content:center">
+          <button class="primary-btn" id="shareNative">${icon("share-network")} Compartilhar</button>
+          <button class="ghost-btn" id="shareDownload">${icon("download-simple")} Baixar</button>
+        </div>
+      </div>
+    `);
+
+    $("#shareDownload").onclick = () => {
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `afirmacao-${todayIso()}.png`;
+      a.click();
+      haptic("success");
+      toast("Imagem salva");
+    };
+
+    $("#shareNative").onclick = async () => {
+      try {
+        const blob = await (await fetch(dataUrl)).blob();
+        const file = new File([blob], `afirmacao-${todayIso()}.png`, { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], text: text, title: "Afirmação" });
+          haptic("success");
+        } else if (navigator.share) {
+          await navigator.share({ text: text + " — painel mental", title: "Afirmação" });
+        } else {
+          await navigator.clipboard.writeText(text + " — painel mental");
+          toast("Texto copiado");
+        }
+      } catch (e) {
+        if (e.name !== "AbortError") toast("Não foi possível compartilhar");
+      }
+    };
+  }
+
+  /* ═══════════════════════════════════════
+     CONTEXT MENU — long-press
+     ═══════════════════════════════════════ */
+  const ctxMenu = $("#contextMenu");
+  let pressTimer = null;
+  let pressedEl = null;
+
+  function openContextMenu(item, type) {
+    haptic("medium");
+    const body = $("#contextBody");
+    const isAff = type === "affirmation";
+    const isBel = type === "belief";
+    const isIns = type === "insight";
+    const isImg = type === "image";
+
+    body.innerHTML = `
+      ${isAff ? `<button class="ctx-action" data-ctx="speak">${icon("speaker-high")} Ouvir</button>` : ""}
+      ${isBel ? `<button class="ctx-action" data-ctx="speak">${icon("speaker-high")} Ouvir</button>` : ""}
+      ${isIns ? `<button class="ctx-action" data-ctx="speak">${icon("speaker-high")} Ouvir</button>` : ""}
+      ${isAff ? `<button class="ctx-action" data-ctx="share">${icon("share-network")} Compartilhar</button>` : ""}
+      <button class="ctx-action" data-ctx="favorite">${icon(item.favorite ? "star" : "star", item.favorite ? "fill" : "regular")} ${item.favorite ? "Remover dos favoritos" : "Favoritar"}</button>
+      <button class="ctx-action" data-ctx="edit">${icon("pencil-simple")} Editar</button>
+      <button class="ctx-action danger" data-ctx="delete">${icon("trash")} Excluir</button>
+    `;
+
+    if (typeof ctxMenu.showModal === "function") ctxMenu.showModal();
+    else ctxMenu.setAttribute("open", "");
+
+    body.querySelectorAll(".ctx-action").forEach(b => b.addEventListener("click", () => {
+      const action = b.dataset.ctx;
+      ctxMenu.close();
+      if (action === "speak") {
+        if (isAff) speakText(item.text, item.title || "Afirmação");
+        if (isBel) speakText(`${item.current || ""}. ${item.newBelief || ""}. ${item.script || ""}`, item.title || "Crença");
+        if (isIns) speakText(`${item.title || ""}. ${item.text || ""}`, item.title || "Insight");
+      }
+      if (action === "share" && isAff) shareAffirmation(item);
+      if (action === "favorite") {
+        const arr = isAff ? "affirmations" : isBel ? "beliefs" : isIns ? "insights" : "board";
+        const x = state[arr].find(i => i.id === item.id);
+        if (x) x.favorite = !x.favorite;
+        save(); render();
+      }
+      if (action === "edit") {
+        if (isAff) affirmationForm(item);
+        if (isBel) beliefForm(item);
+        if (isIns) insightForm(item);
+        if (isImg) imageForm(item);
+      }
+      if (action === "delete") {
+        if (confirm("Excluir?")) {
+          const arr = isAff ? "affirmations" : isBel ? "beliefs" : isIns ? "insights" : "board";
+          state[arr] = state[arr].filter(x => x.id !== item.id);
+          save(); render(); toast("Excluído"); haptic("medium");
+        }
+      }
+    }));
+  }
+
+  function setupLongPress() {
+    document.addEventListener("pointerdown", e => {
+      const card = e.target.closest("[data-press-context]");
+      if (!card) return;
+      pressedEl = card;
+      card.classList.add("pressing");
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        if (pressedEl !== card) return;
+        const data = card.dataset.pressContext.split(":");
+        const type = data[0];
+        const itemId = data[1];
+        const arr = type === "affirmation" ? "affirmations" : type === "belief" ? "beliefs" : type === "insight" ? "insights" : "board";
+        const item = state[arr].find(x => x.id === itemId);
+        if (item) openContextMenu(item, type);
+      }, 480);
+    });
+    const cancel = () => {
+      clearTimeout(pressTimer);
+      if (pressedEl) { pressedEl.classList.remove("pressing"); pressedEl = null; }
+    };
+    document.addEventListener("pointerup", cancel);
+    document.addEventListener("pointerleave", cancel);
+    document.addEventListener("pointercancel", cancel);
+    document.addEventListener("scroll", cancel, true);
+  }
+
+  /* ═══════════════════════════════════════
+     PULL TO REFRESH (Today screen)
+     ═══════════════════════════════════════ */
+  function setupPullToRefresh() {
+    let startY = 0, currentY = 0, pulling = false;
+    const indicator = document.createElement("div");
+    indicator.className = "ptr-indicator";
+    indicator.innerHTML = icon("arrow-down");
+    document.body.appendChild(indicator);
+
+    const threshold = 80;
+
+    document.addEventListener("touchstart", e => {
+      if (route !== "today") return;
+      if (window.scrollY > 0) return;
+      startY = e.touches[0].clientY;
+      pulling = true;
+    }, { passive: true });
+
+    document.addEventListener("touchmove", e => {
+      if (!pulling) return;
+      currentY = e.touches[0].clientY;
+      const diff = currentY - startY;
+      if (diff <= 0) { indicator.classList.remove("pulling", "ready"); return; }
+      const progress = Math.min(diff / threshold, 1.4);
+      indicator.classList.add("pulling");
+      indicator.classList.toggle("ready", diff >= threshold);
+      indicator.style.transform = `translate(-50%, ${Math.min(diff * 0.6, 60)}px)`;
+    }, { passive: true });
+
+    document.addEventListener("touchend", () => {
+      if (!pulling) return;
+      pulling = false;
+      const diff = currentY - startY;
+      if (diff >= threshold) {
+        indicator.classList.add("refreshing");
+        haptic("medium");
+        setTimeout(() => {
+          if (route === "today") render();
+          indicator.classList.remove("pulling", "ready", "refreshing");
+          indicator.style.transform = "";
+          haptic("light");
+        }, 600);
+      } else {
+        indicator.classList.remove("pulling", "ready");
+        indicator.style.transform = "";
+      }
+    });
+  }
+
+  /* ═══════════════════════════════════════
+     LOCAL REMINDER (notification)
+     ═══════════════════════════════════════ */
+  let reminderTimer = null;
+  function scheduleReminder() {
+    if (reminderTimer) { clearTimeout(reminderTimer); reminderTimer = null; }
+    const time = state.settings.reminderTime;
+    if (!time || !("Notification" in window)) return;
+    if (Notification.permission !== "granted") return;
+    const [h, m] = time.split(":").map(Number);
+    if (isNaN(h) || isNaN(m)) return;
+    const now = new Date();
+    const target = new Date();
+    target.setHours(h, m, 0, 0);
+    if (target <= now) target.setDate(target.getDate() + 1);
+    const ms = target - now;
+    reminderTimer = setTimeout(() => {
+      try {
+        new Notification("Painel Mental", {
+          body: "Hora da sua prática diária 🌿",
+          icon: "./icon-192.svg",
+          tag: "daily-practice",
+          silent: false
+        });
+      } catch {}
+      scheduleReminder();
+    }, ms);
+  }
+
+  async function requestReminderPermission(time) {
+    if (!("Notification" in window)) return toast("Notificações indisponíveis");
+    let perm = Notification.permission;
+    if (perm === "default") perm = await Notification.requestPermission();
+    if (perm !== "granted") {
+      state.settings.reminderTime = "";
+      save();
+      return toast("Permissão negada");
+    }
+    state.settings.reminderTime = time;
+    save();
+    scheduleReminder();
+    toast(`Lembrete às ${time}`);
+  }
+
+  /* ═══════════════════════════════════════
+     URL SHORTCUTS (PWA shortcuts)
+     ═══════════════════════════════════════ */
+  function handleUrlAction() {
+    const params = new URLSearchParams(location.search);
+    const action = params.get("action");
+    if (!action) return;
+    history.replaceState({}, "", location.pathname);
+    setTimeout(() => {
+      if (action === "quick") startQuickSession();
+      if (action === "add-affirmation") affirmationForm();
+    }, 200);
+  }
+
   applySettings();
   bind();
   render();
   registerSW();
+
+  if (!state.settings.onboarded) {
+    setTimeout(startOnboarding, 200);
+  } else {
+    handleUrlAction();
+  }
+
+  setupLongPress();
+  setupPullToRefresh();
+  scheduleReminder();
 })();

@@ -92,6 +92,26 @@
       </div>
     </div>
 
+    <div id="onboarding" class="onboarding" hidden aria-hidden="true">
+      <div class="onb-progress">
+        <span class="onb-dot active"></span>
+        <span class="onb-dot"></span>
+        <span class="onb-dot"></span>
+      </div>
+      <div class="onb-stage" id="onbStage"></div>
+      <div class="onb-controls">
+        <button class="ghost-btn" id="onbSkip" type="button">Pular</button>
+        <button class="primary-btn" id="onbNext" type="button">
+          Continuar <i class="ph ph-arrow-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+
+    <dialog id="contextMenu" class="context-menu">
+      <div class="ctx-handle" aria-hidden="true"></div>
+      <div id="contextBody"></div>
+    </dialog>
+
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
   <script src="./app.js" defer></script>
