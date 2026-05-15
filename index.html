@@ -2,51 +2,111 @@
 <html lang="pt-BR" data-theme="auto" data-motion="on">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b12" />
-  <meta name="description" content="PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR." />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=5" />
+  <meta name="theme-color" content="#030409" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f7f7fb" media="(prefers-color-scheme: light)" />
+  <meta name="description" content="Painel Mental Premium — PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR. Sem login, 100% offline." />
+  <meta name="author" content="Painel Mental" />
+  <meta name="keywords" content="afirmações, crenças, reprogramação mental, mindset, PWA, saúde mental, TTS, visual board, prática guiada" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Meu Painel Mental — Reprogramação Mental Premium" />
+  <meta property="og:description" content="PWA gratuita para afirmações, crenças, insights, visual board e prática guiada com TTS pt-BR. 100% offline, sem login." />
+  <meta property="og:image" content="./icons/icon-512.svg" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Painel Mental" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Meu Painel Mental — Reprogramação Mental Premium" />
+  <meta name="twitter:description" content="PWA gratuita para afirmações, crenças, insights e prática guiada com TTS. 100% offline." />
+
+  <!-- PWA & Mobile -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Painel Mental" />
+  <meta name="application-name" content="Painel Mental" />
+  <meta name="msapplication-TileColor" content="#7c3aed" />
+  <meta name="format-detection" content="telephone=no" />
+
   <title>Meu Painel Mental</title>
+
+  <!-- Manifest & Icons -->
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icons/icon-192.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+  <link rel="mask-icon" href="./icons/icon-192.svg" color="#7c3aed" />
+
+  <!-- Preload critical assets -->
+  <link rel="preload" href="./styles.css" as="style" />
+  <link rel="preload" href="./app.js" as="script" />
+
+  <!-- Stylesheet -->
   <link rel="stylesheet" href="./styles.css" />
+
+  <!-- DNS Prefetch for potential external resources -->
+  <link rel="dns-prefetch" href="//fonts.googleapis.com" />
 </head>
 <body>
-  <div id="app" class="app">
-    <main id="main" class="main" aria-live="polite"></main>
+  <div id="app" class="app" role="application" aria-label="Painel Mental - Aplicativo de reprogramação mental">
+    <a href="#main" class="skip-link">Pular para o conteúdo principal</a>
 
-    <aside id="miniPlayer" class="mini-player" hidden aria-label="Player de leitura em voz alta"></aside>
+    <main id="main" class="main" role="main" aria-live="polite" aria-atomic="false"></main>
 
-    <button id="fab" class="fab" type="button" aria-label="Adicionar conteúdo">
+    <aside id="miniPlayer" class="mini-player" hidden aria-label="Player de leitura em voz alta" role="region"></aside>
+
+    <button id="fab" class="fab" type="button" aria-label="Adicionar novo conteúdo" title="Adicionar (tecla N)">
       <span class="i i-plus" aria-hidden="true"></span>
     </button>
 
-    <nav id="bottomNav" class="bottom-nav" aria-label="Navegação principal">
-      <button type="button" data-route="today" class="active"><span class="i i-home"></span><small>Hoje</small></button>
-      <button type="button" data-route="practice"><span class="i i-play"></span><small>Praticar</small></button>
-      <button type="button" data-route="library"><span class="i i-library"></span><small>Biblioteca</small></button>
-      <button type="button" data-route="board"><span class="i i-image"></span><small>Board</small></button>
-      <button type="button" data-route="settings"><span class="i i-settings"></span><small>Ajustes</small></button>
+    <nav id="bottomNav" class="bottom-nav" aria-label="Navegação principal entre seções">
+      <button type="button" data-route="today" class="active" aria-label="Tela inicial - Hoje" aria-current="page">
+        <span class="i i-home" aria-hidden="true"></span><small>Hoje</small>
+      </button>
+      <button type="button" data-route="practice" aria-label="Sessões de prática guiada">
+        <span class="i i-play" aria-hidden="true"></span><small>Praticar</small>
+      </button>
+      <button type="button" data-route="library" aria-label="Biblioteca de conteúdos">
+        <span class="i i-library" aria-hidden="true"></span><small>Biblioteca</small>
+      </button>
+      <button type="button" data-route="board" aria-label="Visual Board de imagens">
+        <span class="i i-image" aria-hidden="true"></span><small>Board</small>
+      </button>
+      <button type="button" data-route="settings" aria-label="Configurações do aplicativo">
+        <span class="i i-settings" aria-hidden="true"></span><small>Ajustes</small>
+      </button>
     </nav>
 
-    <div id="sheetBackdrop" class="sheet-backdrop" hidden>
-      <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div id="sheetBackdrop" class="sheet-backdrop" hidden aria-hidden="true">
+      <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-describedby="sheetKicker">
         <div class="sheet-handle" aria-hidden="true"></div>
         <header class="sheet-head">
           <div>
             <p id="sheetKicker" class="kicker">Novo</p>
             <h2 id="sheetTitle">Adicionar</h2>
           </div>
-          <button id="closeSheet" class="icon-btn" type="button" aria-label="Fechar">
-            <span class="i i-x"></span>
+          <button id="closeSheet" class="icon-btn" type="button" aria-label="Fechar painel" title="Fechar (Esc)">
+            <span class="i i-x" aria-hidden="true"></span>
           </button>
         </header>
         <div id="sheetBody" class="sheet-body"></div>
       </section>
     </div>
 
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
+
+  <noscript>
+    <style>body{display:grid;place-items:center;min-height:100vh;padding:40px;text-align:center;font-family:system-ui,sans-serif;background:#030409;color:#f8fafc}</style>
+    <div>
+      <h1>Meu Painel Mental</h1>
+      <p>Este aplicativo precisa de JavaScript habilitado para funcionar.</p>
+      <p>Ative o JavaScript nas configurações do seu navegador e recarregue a página.</p>
+    </div>
+  </noscript>
+
   <script src="./app.js" defer></script>
 </body>
 </html>
