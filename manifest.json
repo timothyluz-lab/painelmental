@@ -1,26 +1,78 @@
 {
   "name": "Meu Painel Mental Premium",
   "short_name": "Painel Mental",
-  "description": "PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR.",
+  "description": "PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR. Sem login, 100% offline.",
   "start_url": "./index.html",
   "scope": "./",
+  "id": "/painelmental/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "background_color": "#030409",
   "theme_color": "#7c3aed",
   "orientation": "portrait-primary",
   "lang": "pt-BR",
+  "dir": "ltr",
+  "categories": ["health", "lifestyle", "productivity", "self-improvement"],
+  "iarc_rating_id": "",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "./icons/icon-192.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     },
     {
       "src": "./icons/icon-512.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
-  ]
+  ],
+  "shortcuts": [
+    {
+      "name": "Prática Rápida",
+      "short_name": "Praticar",
+      "description": "Iniciar sessão de prática rápida com afirmações",
+      "url": "./index.html#practice",
+      "icons": [{ "src": "./icons/icon-192.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Nova Afirmação",
+      "short_name": "Afirmação",
+      "description": "Adicionar nova afirmação ao banco",
+      "url": "./index.html#new-affirmation",
+      "icons": [{ "src": "./icons/icon-192.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Visual Board",
+      "short_name": "Board",
+      "description": "Ver quadro visual de objetivos",
+      "url": "./index.html#board",
+      "icons": [{ "src": "./icons/icon-192.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Biblioteca",
+      "short_name": "Biblioteca",
+      "description": "Acessar biblioteca completa de conteúdos",
+      "url": "./index.html#library",
+      "icons": [{ "src": "./icons/icon-192.svg", "sizes": "192x192" }]
+    }
+  ],
+  "handle_links": "preferred",
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  }
 }
