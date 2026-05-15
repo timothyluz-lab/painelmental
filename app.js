@@ -1,9 +1,15 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "4.0.0-design-premium";
-  const KEY = "painelMentalPwa.v4.designPremium";
+  /* ═══════════════════════════════════════════════════════════════
+     PAINEL MENTAL — PREMIUM ENGINE v5.0
+     Local-first · TTS pt-BR · Keyboard · Undo · Timer · Onboarding
+     ═══════════════════════════════════════════════════════════════ */
+
+  const APP_VERSION = "5.0.0-premium";
+  const KEY = "painelMentalPwa.v5.premium";
   const LEGACY_KEYS = [
+    "painelMentalPwa.v4.designPremium",
     "painelMentalPwa.v3.crencas",
     "painelMentalPwa.v2.premium",
     "painelMentalPwa.v1"
@@ -29,9 +35,11 @@
     categories: [],
     practiceLog: [],
     recent: [],
+    onboarded: false,
     ui: { libraryTab: "affirmations", search: "", filters: {} }
   };
 
+  // ─── State ───
   let state = loadState();
   let route = "today";
   let activeFilters = {
@@ -48,7 +56,13 @@
   let currentUtterance = null;
   let playerState = { playing: false, paused: false, title: "", subtitle: "" };
   let slideshowIndex = 0;
+  let undoStack = [];
+  const MAX_UNDO = 20;
+  let timerInterval = null;
+  let timerRemaining = 0;
+  let timerTotal = 0;
 
+  // ─── DOM Refs ───
   const $ = (sel, ctx = document) => ctx.querySelector(sel);
   const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
   const main = $("#main");
@@ -62,9 +76,11 @@
   const icons = {
     plus: "i-plus", play: "i-play", pause: "i-pause", stop: "i-stop", next: "i-next", prev: "i-prev",
     quote: "i-quote", belief: "i-belief", bulb: "i-bulb", image: "i-image", search: "i-search",
-    star: "i-star", edit: "i-edit", trash: "i-trash", tag: "i-tag", volume: "i-volume", upload: "i-upload", download: "i-download"
+    star: "i-star", edit: "i-edit", trash: "i-trash", tag: "i-tag", volume: "i-volume",
+    upload: "i-upload", download: "i-download", fire: "i-fire", timer: "i-timer", undo: "i-undo", keyboard: "i-keyboard"
   };
 
+  // ─── Utilities ───
   function esc(v = "") {
     return String(v)
       .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -86,6 +102,15 @@
     return target;
   }
 
+  function debounce(fn, ms = 300) {
+    let t;
+    return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  }
+
+  function randomOf(arr) { return arr.length ? arr[Math.floor(Math.random() * arr.length)] : null; }
+  function shuffled(arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  // ─── State Management ───
   function loadState() {
     try {
       let raw = localStorage.getItem(KEY);
@@ -112,6 +137,20 @@
     applySettings();
   }
 
+  function pushUndo(label) {
+    undoStack.push({ label, snapshot: JSON.stringify(state) });
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+  }
+
+  function undo() {
+    if (!undoStack.length) return toast("Nada para desfazer.");
+    const entry = undoStack.pop();
+    state = JSON.parse(entry.snapshot);
+    save();
+    render();
+    toast(`Desfeito: ${entry.label}`);
+  }
+
   function applySettings() {
     document.title = state.settings.appName || "Meu Painel Mental";
     document.documentElement.dataset.theme = state.settings.theme || "auto";
@@ -126,13 +165,29 @@
     toastEl.textContent = message;
     toastEl.classList.add("show");
     clearTimeout(toastEl._t);
-    toastEl._t = setTimeout(() => toastEl.classList.remove("show"), 2400);
+    toastEl._t = setTimeout(() => toastEl.classList.remove("show"), 2800);
   }
 
   function hIcon(name, cls = "") {
     return `<span class="i ${icons[name] || name} ${cls}" aria-hidden="true"></span>`;
   }
 
+  // ─── Confetti ───
+  function confetti() {
+    const colors = ["var(--primary)", "var(--accent)", "var(--warn)", "var(--good)", "#ec4899"];
+    for (let i = 0; i < 30; i++) {
+      const el = document.createElement("div");
+      el.className = "confetti-piece";
+      el.style.left = Math.random() * 100 + "vw";
+      el.style.background = colors[Math.floor(Math.random() * colors.length)];
+      el.style.animationDelay = Math.random() * 1.5 + "s";
+      el.style.animationDuration = (2 + Math.random() * 2) + "s";
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 5000);
+    }
+  }
+
+  // ─── Routing ───
   function setRoute(next) {
     route = next;
     $$("#bottomNav button").forEach(b => b.classList.toggle("active", b.dataset.route === route));
@@ -142,6 +197,7 @@
 
   function render() {
     applySettings();
+    if (!state.onboarded) { renderOnboarding(); renderMiniPlayer(); return; }
     if (route === "today") renderToday();
     if (route === "practice") renderPractice();
     if (route === "library") renderLibrary();
@@ -150,10 +206,36 @@
     renderMiniPlayer();
   }
 
-  function randomOf(arr) {
-    return arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
+
+
+  // ─── Onboarding ───
+  function renderOnboarding() {
+    main.innerHTML = `
+      <div class="onboarding">
+        <div class="onboarding-icon">${hIcon("belief", "i-xl")}</div>
+        <h1>Bem-vindo ao<br>Painel Mental</h1>
+        <p>Seu espaço privado para afirmações, reprogramação de crenças, insights e visualização. Tudo local, sem login, sem rastreamento.</p>
+        <div class="onboarding-steps">
+          <span class="onboarding-dot active"></span>
+          <span class="onboarding-dot"></span>
+          <span class="onboarding-dot"></span>
+        </div>
+        <div style="margin-top:24px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+          <button class="primary-btn" data-action="complete-onboarding">${hIcon("play")}Começar agora</button>
+          <button class="ghost-btn" data-action="import-json">${hIcon("upload")}Já tenho backup</button>
+        </div>
+      </div>`;
   }
 
+  function completeOnboarding() {
+    state.onboarded = true;
+    save();
+    confetti();
+    render();
+    toast("Bem-vindo! Explore seu painel.");
+  }
+
+  // ─── Stats ───
   function stats() {
     return {
       affirmations: state.affirmations.length,
@@ -180,6 +262,11 @@
     return count;
   }
 
+  function practicedToday() {
+    return state.practiceLog.some(x => x.date === todayIso());
+  }
+
+  // ─── Today View ───
   function renderToday() {
     const s = stats();
     const aff = randomOf(state.affirmations);
@@ -187,17 +274,22 @@
     const insight = randomOf(state.insights);
     const img = randomOf(state.board);
     const dateLabel = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+    const streak = calcStreak();
+    const streakHtml = streak > 0
+      ? `<span class="streak-badge">${hIcon("fire")}${streak} dia${streak > 1 ? "s" : ""}</span>`
+      : "";
+
     main.innerHTML = `
       <section class="view">
         <article class="hero-card">
           <div class="hero-content">
-            <p class="kicker">${dateLabel}</p>
+            <p class="kicker">${dateLabel} ${streakHtml}</p>
             <h1 class="hero-title">${esc(state.settings.appName)}</h1>
             ${state.settings.opening ? `<p class="hero-sub">${esc(state.settings.opening)}</p>` : ""}
             <div class="hero-actions">
               <button class="primary-btn" data-action="start-quick">${hIcon("play")}Começar prática</button>
               <button class="ghost-btn" data-action="speak-today">${hIcon("volume")}Ouvir destaque</button>
-              <button class="ghost-btn" data-route-jump="library">${hIcon("library")}Biblioteca</button>
+              <button class="ghost-btn" data-action="start-timer">${hIcon("timer")}Timer</button>
             </div>
             <div class="stat-grid">
               <div class="stat"><strong>${s.affirmations}</strong><small>afirmações</small></div>
@@ -210,8 +302,11 @@
 
         <section class="section">
           <div class="section-head">
-            <div><h2>Destaques</h2></div>
-            <button class="ghost-btn" data-action="log-practice">${hIcon("star")}Registrar</button>
+            <div><h2>Destaques de hoje</h2></div>
+            <div class="title-actions">
+              ${undoStack.length ? `<button class="ghost-btn" data-action="undo">${hIcon("undo")}Desfazer</button>` : ""}
+              <button class="ghost-btn" data-action="log-practice">${hIcon("star")}Registrar</button>
+            </div>
           </div>
           <div class="grid two">
             ${aff ? affirmationCard(aff, true) : emptyMini("quote", "Sem afirmações", "Inclua sua primeira afirmação.")}
@@ -220,9 +315,23 @@
             ${img ? imageHighlight(img) : emptyMini("image", "Sem imagens", "Adicione imagens ao Visual Board.")}
           </div>
         </section>
+
+        ${!practicedToday() && s.affirmations > 0 ? `
+        <section class="section">
+          <div class="card" style="text-align:center;padding:28px">
+            <h3>${hIcon("fire", "i-lg")} Você ainda não praticou hoje</h3>
+            <p>Uma sessão rápida de 2 minutos pode transformar seu dia.</p>
+            <div class="card-actions" style="justify-content:center;margin-top:16px">
+              <button class="primary-btn" data-action="start-quick">${hIcon("play")}Sessão rápida (2 min)</button>
+            </div>
+          </div>
+        </section>` : ""}
       </section>`;
   }
 
+
+
+  // ─── Practice View ───
   function renderPractice() {
     main.innerHTML = `
       <section class="view">
@@ -236,6 +345,8 @@
           ${practiceCard("Revisar crenças", "Foco", "Leia e ouça crenças em transição.", "speak-beliefs", "belief")}
           ${practiceCard("Visualização", "Board", "Slideshow das imagens cadastradas.", "start-slideshow", "image")}
           ${practiceCard("Sessão noturna", "Calma", "Ritmo lento, TTS suave.", "night-session", "star")}
+          ${practiceCard("Aleatório completo", "Mix", "Embaralha afirmações, crenças e insights.", "start-shuffle", "fire")}
+          ${practiceCard("Timer de foco", "Minutos", "Meditação com contagem regressiva.", "start-timer", "timer")}
         </div>
 
         <section class="section">
@@ -244,7 +355,7 @@
             <div class="stat"><strong>${state.practiceLog.length}</strong><small>práticas totais</small></div>
             <div class="stat"><strong>${calcStreak()}</strong><small>sequência atual</small></div>
             <div class="stat"><strong>${new Set(state.practiceLog.map(x => x.date)).size}</strong><small>dias ativos</small></div>
-            <div class="stat"><strong>${todayIso()}</strong><small>hoje</small></div>
+            <div class="stat"><strong>${practicedToday() ? "Sim" : "Não"}</strong><small>praticou hoje</small></div>
           </div>
         </section>
       </section>`;
@@ -259,6 +370,7 @@
     </article>`;
   }
 
+  // ─── Library View ───
   function renderLibrary() {
     const tab = state.ui.libraryTab || "affirmations";
     main.innerHTML = `
@@ -324,7 +436,7 @@
     const items = filterItems(state.affirmations, activeFilters.affirmations);
     return `
       <div class="section-head" style="margin-top:16px">
-        <div><h2>Afirmações</h2></div>
+        <div><h2>Afirmações <small style="color:var(--muted);font-weight:600">(${items.length})</small></h2></div>
         <div class="title-actions">
           <button class="ghost-btn" data-action="bulk-affirmations">${hIcon("upload")}Massa</button>
           <button class="primary-btn" data-action="add-affirmation">${hIcon("plus")}Nova</button>
@@ -345,7 +457,7 @@
     const items = filterItems(state.beliefs, f);
     return `
       <div class="section-head" style="margin-top:16px">
-        <div><h2>Crenças</h2></div>
+        <div><h2>Crenças <small style="color:var(--muted);font-weight:600">(${items.length})</small></h2></div>
         <div class="title-actions">
           <button class="ghost-btn" data-action="bulk-beliefs">${hIcon("upload")}Massa</button>
           <button class="primary-btn" data-action="add-belief">${hIcon("plus")}Nova</button>
@@ -359,7 +471,7 @@
     const items = filterItems(state.insights, activeFilters.insights);
     return `
       <div class="section-head" style="margin-top:16px">
-        <div><h2>Insights</h2></div>
+        <div><h2>Insights <small style="color:var(--muted);font-weight:600">(${items.length})</small></h2></div>
         <div class="title-actions">
           <button class="ghost-btn" data-action="bulk-insights">${hIcon("upload")}Massa</button>
           <button class="primary-btn" data-action="add-insight">${hIcon("plus")}Novo</button>
@@ -395,6 +507,7 @@
     const beliefs = q ? filterItems(state.beliefs, { q, sort: "recent" }) : [];
     const insights = q ? filterItems(state.insights, { q, sort: "recent" }) : [];
     const board = q ? filterItems(state.board, { q, sort: "recent" }) : [];
+    const total = affs.length + beliefs.length + insights.length + board.length;
     return `
       <div class="section">
         <label class="search">
@@ -403,7 +516,7 @@
         </label>
       </div>
       ${q ? `
-        <div class="card section"><strong>${affs.length + beliefs.length + insights.length + board.length}</strong> resultado(s) para “${esc(q)}”.</div>
+        <div class="card section"><strong>${total}</strong> resultado${total !== 1 ? "s" : ""} para "${esc(q)}".</div>
         <div class="grid two section">
           ${affs.map(x => affirmationCard(x, true)).join("")}
           ${beliefs.map(x => beliefCard(x, true)).join("")}
@@ -412,6 +525,9 @@
         </div>` : emptyState("search", "Busca global", "Pesquise afirmações, crenças, insights, temas, categorias, tags e imagens.", "", "")}`;
   }
 
+
+
+  // ─── Board View ───
   function renderBoard() {
     const items = filterItems(state.board, activeFilters.board);
     main.innerHTML = `
@@ -425,6 +541,7 @@
       </section>`;
   }
 
+  // ─── Settings View ───
   function renderSettings() {
     const s = state.settings;
     const ptbrVoices = getPtBrVoices();
@@ -456,7 +573,7 @@
               <div class="field"><label>Cor principal</label><div class="color-row">
                 ${["#7c3aed","#6366f1","#2563eb","#06b6d4","#10b981","#f59e0b","#ef4444","#ec4899","#111827","#000000"].map(c => `<button class="color-dot ${s.primary === c ? "active" : ""}" style="background:${c}" data-color="${c}" aria-label="Cor ${c}"></button>`).join("")}
               </div></div>
-              <div class="field"><label>Tamanho da fonte</label><input id="fontScaleField" type="range" min=".9" max="1.2" step=".02" value="${s.fontScale}"></div>
+              <div class="field"><label>Tamanho da fonte: ${Math.round(s.fontScale * 100)}%</label><input id="fontScaleField" type="range" min=".9" max="1.2" step=".02" value="${s.fontScale}"></div>
             </div>
           </section>
 
@@ -469,10 +586,10 @@
               </select></div>
               ${ptbrVoices.length ? "" : `<div class="card"><p>Nenhuma voz pt-BR foi detectada neste navegador. Instale/ative voz em português do Brasil no sistema para melhorar a leitura.</p></div>`}
               <div class="form-row">
-                <div class="field"><label>Velocidade</label><input id="ttsRateField" type="range" min=".65" max="1.35" step=".01" value="${s.tts.rate}"></div>
-                <div class="field"><label>Tom</label><input id="ttsPitchField" type="range" min=".7" max="1.3" step=".01" value="${s.tts.pitch}"></div>
+                <div class="field"><label>Velocidade: ${s.tts.rate}x</label><input id="ttsRateField" type="range" min=".65" max="1.35" step=".01" value="${s.tts.rate}"></div>
+                <div class="field"><label>Tom: ${s.tts.pitch}</label><input id="ttsPitchField" type="range" min=".7" max="1.3" step=".01" value="${s.tts.pitch}"></div>
               </div>
-              <div class="field"><label>Volume</label><input id="ttsVolumeField" type="range" min=".2" max="1" step=".05" value="${s.tts.volume}"></div>
+              <div class="field"><label>Volume: ${Math.round(s.tts.volume * 100)}%</label><input id="ttsVolumeField" type="range" min=".2" max="1" step=".05" value="${s.tts.volume}"></div>
               <button class="primary-btn" data-action="test-tts">${hIcon("volume")}Testar voz</button>
             </div>
           </section>
@@ -487,10 +604,32 @@
               <button class="danger-btn" data-action="wipe">${hIcon("trash")}Apagar tudo</button>
             </div>
           </section>
+
+          <section class="card">
+            <h3>${hIcon("keyboard")} Atalhos de teclado</h3>
+            <div class="form-grid" style="margin-top:8px">
+              <p><span class="kbd">1</span>–<span class="kbd">5</span> Navegar entre abas</p>
+              <p><span class="kbd">N</span> Novo item</p>
+              <p><span class="kbd">P</span> Prática rápida</p>
+              <p><span class="kbd">Ctrl+Z</span> Desfazer</p>
+              <p><span class="kbd">/</span> Buscar</p>
+              <p><span class="kbd">Esc</span> Fechar painel</p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h3>Sobre</h3>
+            <p><strong>${esc(state.settings.appName)}</strong> v${APP_VERSION}</p>
+            <p>PWA local-first · Sem backend · Zero rastreamento</p>
+            <p style="margin-top:8px;font-size:.82rem;color:var(--subtle)">${state.affirmations.length} afirmações · ${state.beliefs.length} crenças · ${state.insights.length} insights · ${state.board.length} imagens</p>
+          </section>
         </div>
       </section>`;
   }
 
+
+
+  // ─── UI Components ───
   function screenTitle(title, desc, actions = "") {
     return `<header class="screen-title">
       <div><h1>${esc(title)}</h1>${desc ? `<p>${esc(desc)}</p>` : ""}</div>
@@ -546,7 +685,7 @@
         <div class="belief-line"><b>Atual</b>${esc(item.current || "Não informado")}</div>
         <div class="belief-line"><b>Nova escolha</b>${esc(item.newBelief || "Não informado")}</div>
       </div>
-      <div class="intensity" title="Intensidade"><span style="width:${intensity}%"></span></div>
+      <div class="intensity" title="Intensidade: ${item.intensity || 0}/10"><span style="width:${intensity}%"></span></div>
       ${meta(item)}
       <div class="card-actions">
         <button class="primary-btn" data-speak-belief="${item.id}">${hIcon("volume")}Ouvir</button>
@@ -623,6 +762,9 @@
     return ({ limitante: "limitante", transicao: "em transição", fortalecedora: "fortalecedora" })[t] || "em revisão";
   }
 
+
+
+  // ─── Data Helpers ───
   function allItems() {
     return [...state.affirmations, ...state.beliefs, ...state.insights, ...state.board];
   }
@@ -654,6 +796,7 @@
     return out;
   }
 
+  // ─── Sheet / Modal ───
   function openSheet(title, kicker, html) {
     sheetTitle.textContent = title;
     sheetKicker.textContent = kicker;
@@ -667,6 +810,7 @@
     sheetBody.innerHTML = "";
   }
 
+  // ─── Form Helpers ───
   function opt(value, label, selected) {
     return `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(label)}</option>`;
   }
@@ -684,6 +828,7 @@
     ${field("tags", "Tags separadas por vírgula", (item.tags || []).join(", "))}`;
   }
 
+  // ─── Forms ───
   function affirmationForm(item = null) {
     openSheet(item ? "Editar afirmação" : "Nova afirmação", "Afirmações", `
       <form class="form-grid" id="affirmationForm">
@@ -813,6 +958,9 @@
     else affirmationForm();
   }
 
+
+
+  // ─── Image Compression ───
   async function compressImage(file, maxW = 1600, quality = .82) {
     const url = await new Promise((res, rej) => {
       const r = new FileReader();
@@ -834,9 +982,10 @@
     return canvas.toDataURL("image/jpeg", quality);
   }
 
+  // ─── TTS Engine ───
   function getPtBrVoices() {
     if (!("speechSynthesis" in window)) return [];
-    return voices.filter(v => String(v.lang || "").toLowerCase() === "pt-br");
+    return voices.filter(v => String(v.lang || "").toLowerCase().startsWith("pt"));
   }
 
   function chosenVoice() {
@@ -873,11 +1022,11 @@
     const voice = chosenVoice();
     if (voice) {
       utter.voice = voice;
-      utter.lang = "pt-BR";
+      utter.lang = voice.lang || "pt-BR";
     } else {
       utter.lang = "pt-BR";
       if (!state._warnedVoice) {
-        toast("Nenhuma voz pt-BR detectada; usando voz padrão do sistema.");
+        toast("Nenhuma voz pt-BR detectada; usando voz padrão.");
         state._warnedVoice = true;
       }
     }
@@ -965,17 +1114,93 @@
       </div>`;
   }
 
+
+
+  // ─── Timer ───
+  function startTimer(minutes = 5) {
+    openSheet("Timer de foco", "Meditação", `
+      <div style="text-align:center">
+        <div class="timer-ring">
+          <svg viewBox="0 0 160 160">
+            <defs><linearGradient id="timerGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:var(--primary)"/>
+              <stop offset="100%" style="stop-color:var(--accent)"/>
+            </linearGradient></defs>
+            <circle class="track" cx="80" cy="80" r="72"/>
+            <circle class="fill" id="timerFill" cx="80" cy="80" r="72" stroke-dasharray="${2 * Math.PI * 72}" stroke-dashoffset="0"/>
+          </svg>
+          <div class="timer-display" id="timerDisplay">${String(minutes).padStart(2, "0")}:00</div>
+        </div>
+        <div class="card-actions" style="justify-content:center;margin-top:20px">
+          <button class="primary-btn" id="timerStartBtn" data-action="timer-go" data-minutes="${minutes}">${hIcon("play")}Iniciar ${minutes} min</button>
+          <button class="ghost-btn" id="timerStopBtn" data-action="timer-stop" hidden>${hIcon("stop")}Parar</button>
+        </div>
+        <div class="filters" style="justify-content:center;margin-top:14px">
+          <button class="chip" data-timer-set="1">1 min</button>
+          <button class="chip" data-timer-set="3">3 min</button>
+          <button class="chip ${minutes === 5 ? "active" : ""}" data-timer-set="5">5 min</button>
+          <button class="chip" data-timer-set="10">10 min</button>
+          <button class="chip" data-timer-set="15">15 min</button>
+          <button class="chip" data-timer-set="20">20 min</button>
+        </div>
+      </div>`);
+  }
+
+  function timerGo(minutes) {
+    timerTotal = minutes * 60;
+    timerRemaining = timerTotal;
+    const circ = 2 * Math.PI * 72;
+    const display = $("#timerDisplay");
+    const fill = $("#timerFill");
+    const startBtn = $("#timerStartBtn");
+    const stopBtn = $("#timerStopBtn");
+    if (startBtn) startBtn.hidden = true;
+    if (stopBtn) stopBtn.hidden = false;
+
+    clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+      timerRemaining--;
+      if (timerRemaining <= 0) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        if (display) display.textContent = "00:00";
+        if (fill) fill.style.strokeDashoffset = circ;
+        toast("Timer concluído! 🧘");
+        confetti();
+        logPractice("timer");
+        return;
+      }
+      const m = Math.floor(timerRemaining / 60);
+      const s = timerRemaining % 60;
+      if (display) display.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      const offset = circ * (1 - timerRemaining / timerTotal);
+      if (fill) fill.style.strokeDashoffset = offset;
+    }, 1000);
+  }
+
+  function timerStop() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    timerRemaining = 0;
+    closeSheet();
+    toast("Timer cancelado.");
+  }
+
+  // ─── Practice Sessions ───
   function logPractice(type = "manual") {
     state.practiceLog.unshift({ id: id(), type, date: todayIso(), at: nowIso() });
     save();
-    toast("Prática registrada.");
+    toast("Prática registrada!");
+    if (calcStreak() >= 7 && calcStreak() % 7 === 0) confetti();
     render();
   }
 
   function startQuickSession() {
+    const affs = shuffled(state.affirmations).slice(0, 3);
+    const ins = shuffled(state.insights).slice(0, 1);
     const items = [
-      ...state.affirmations.slice(0, 3).map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Prática rápida" })),
-      ...state.insights.slice(0, 1).map(x => ({ text: `${x.title || ""}. ${x.text || ""}`, title: x.title || "Insight", subtitle: "Prática rápida" }))
+      ...affs.map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Prática rápida" })),
+      ...ins.map(x => ({ text: `${x.title || ""}. ${x.text || ""}`, title: x.title || "Insight", subtitle: "Prática rápida" }))
     ];
     if (!items.length) return toast("Adicione afirmações ou insights para iniciar.");
     logPractice("rapida");
@@ -983,8 +1208,8 @@
   }
 
   function startDeepSession() {
-    const belief = state.beliefs[0];
-    const affs = state.affirmations.slice(0, 5);
+    const belief = randomOf(state.beliefs);
+    const affs = shuffled(state.affirmations).slice(0, 5);
     const items = [];
     if (belief) items.push({
       title: "Crença em revisão",
@@ -994,6 +1219,18 @@
     affs.forEach(x => items.push({ text: x.text, title: x.title || "Afirmação", subtitle: "Sessão profunda" }));
     if (!items.length) return toast("Adicione crenças ou afirmações para iniciar.");
     logPractice("profunda");
+    startQueue(items);
+  }
+
+  function startShuffleSession() {
+    const all = [
+      ...state.affirmations.map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Mix" })),
+      ...state.beliefs.map(x => ({ text: `${x.current}. Nova crença: ${x.newBelief}`, title: x.title || "Crença", subtitle: "Mix" })),
+      ...state.insights.map(x => ({ text: `${x.title}. ${x.text}`, title: x.title || "Insight", subtitle: "Mix" }))
+    ];
+    if (!all.length) return toast("Adicione conteúdo primeiro.");
+    const items = shuffled(all).slice(0, 10);
+    logPractice("shuffle");
     startQueue(items);
   }
 
@@ -1022,13 +1259,17 @@
     $("#slideNext").onclick = () => { slideshowIndex = (slideshowIndex + 1) % state.board.length; showSlide(); };
   }
 
+
+
+  // ─── Import / Export ───
   function exportAll() {
     const blob = new Blob([JSON.stringify({ exportedAt: nowIso(), version: APP_VERSION, state }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `backup-painel-mental-v4-${todayIso()}.json`;
+    a.download = `backup-painel-mental-v5-${todayIso()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+    toast("Backup exportado com sucesso!");
   }
 
   function importJson(file) {
@@ -1037,14 +1278,17 @@
       try {
         const parsed = JSON.parse(reader.result);
         const incoming = parsed.state || parsed;
-        const mode = confirm("OK = mesclar com dados atuais. Cancelar = substituir tudo.");
+        pushUndo("importação");
+        const mode = confirm("OK = mesclar com dados atuais.\nCancelar = substituir tudo.");
         if (mode) {
           state = mergeImport(state, incoming);
         } else {
           state = deepMerge(clone(DEFAULT_STATE), incoming);
         }
+        state.onboarded = true;
         save();
-        toast("Importação concluída.");
+        toast("Importação concluída!");
+        confetti();
         render();
       } catch {
         toast("Arquivo JSON inválido.");
@@ -1065,6 +1309,49 @@
     return merged;
   }
 
+  // ─── Keyboard Shortcuts ───
+  function bindKeyboard() {
+    document.addEventListener("keydown", e => {
+      // Don't trigger shortcuts when typing in inputs
+      if (e.target.matches("input, textarea, select")) return;
+      if (e.target.isContentEditable) return;
+
+      // Ctrl+Z = Undo
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+        e.preventDefault();
+        undo();
+        return;
+      }
+
+      // Escape = close sheet
+      if (e.key === "Escape") {
+        if (!sheetBackdrop.hidden) { closeSheet(); return; }
+      }
+
+      // / = focus search
+      if (e.key === "/") {
+        e.preventDefault();
+        state.ui.libraryTab = "search";
+        setRoute("library");
+        setTimeout(() => $("#globalSearch")?.focus(), 100);
+        return;
+      }
+
+      // Number keys for navigation
+      const navMap = { "1": "today", "2": "practice", "3": "library", "4": "board", "5": "settings" };
+      if (navMap[e.key]) { setRoute(navMap[e.key]); return; }
+
+      // N = new item
+      if (e.key === "n" || e.key === "N") { quickAdd(); return; }
+
+      // P = quick practice
+      if (e.key === "p" || e.key === "P") { startQuickSession(); return; }
+    });
+  }
+
+
+
+  // ─── Event Binding ───
   function bind() {
     $("#bottomNav").addEventListener("click", e => {
       const b = e.target.closest("[data-route]");
@@ -1093,9 +1380,18 @@
         return;
       }
 
+      // Timer set buttons
+      const timerSet = e.target.closest("[data-timer-set]");
+      if (timerSet) {
+        const min = Number(timerSet.dataset.timerSet);
+        startTimer(min);
+        return;
+      }
+
       const action = e.target.closest("[data-action]")?.dataset.action;
       if (action) {
         const map = {
+          "complete-onboarding": completeOnboarding,
           "quick-add": quickAdd,
           "add-affirmation": affirmationForm,
           "bulk-affirmations": bulkAffirmationsForm,
@@ -1108,23 +1404,33 @@
           "add-category": () => taxonomyForm("category"),
           "start-quick": startQuickSession,
           "start-deep": startDeepSession,
-          "speak-filtered-affirmations": () => startQueue(filterItems(state.affirmations, activeFilters.affirmations).map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Afirmações filtradas" }))),
+          "start-shuffle": startShuffleSession,
+          "speak-filtered-affirmations": () => startQueue(shuffled(filterItems(state.affirmations, activeFilters.affirmations)).map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Afirmações filtradas" }))),
           "speak-beliefs": () => startQueue(filterItems(state.beliefs, activeFilters.beliefs).map(x => ({ text: `Crença atual: ${x.current || ""}. Nova crença: ${x.newBelief || ""}. ${x.script || ""}`, title: x.title || "Crença", subtitle: "Crenças filtradas" }))),
           "start-slideshow": startSlideshow,
-          "night-session": () => { state.settings.theme = "dark"; state.settings.tts.rate = .82; save(); startDeepSession(); },
+          "start-timer": () => startTimer(5),
+          "timer-go": () => {
+            const btn = e.target.closest("[data-minutes]");
+            timerGo(Number(btn?.dataset.minutes || 5));
+          },
+          "timer-stop": timerStop,
+          "night-session": () => { state.settings.tts.rate = .78; save(); startDeepSession(); },
           "log-practice": () => logPractice("manual"),
+          "undo": undo,
           "speak-today": () => {
             const x = randomOf(state.affirmations) || randomOf(state.beliefs) || randomOf(state.insights);
             if (!x) return toast("Adicione conteúdo para ouvir.");
             speakText(x.text || `${x.current || ""}. ${x.newBelief || ""}` || x.title, x.title || "Destaque");
           },
-          "test-tts": () => speakText("Esta é uma leitura de teste em português do Brasil.", "Teste de voz"),
+          "test-tts": () => speakText("Esta é uma leitura de teste em português do Brasil. Sua voz está configurada corretamente.", "Teste de voz"),
           "export-all": exportAll,
           "import-json": () => $("#importFile")?.click(),
           "wipe": () => {
             if (confirm("Apagar todos os dados locais? Esta ação não pode ser desfeita.")) {
+              pushUndo("apagar tudo");
               localStorage.removeItem(KEY);
               state = clone(DEFAULT_STATE);
+              state.onboarded = true;
               stopTTS();
               save();
               render();
@@ -1162,8 +1468,11 @@
       if (fav) {
         const [arr, itemId] = fav.split(":");
         const item = state[arr]?.find(x => x.id === itemId);
-        if (item) item.favorite = !item.favorite;
-        save(); render();
+        if (item) {
+          pushUndo("favorito");
+          item.favorite = !item.favorite;
+          save(); render();
+        }
       }
 
       const edit = e.target.closest("[data-edit]")?.dataset.edit;
@@ -1179,6 +1488,7 @@
       if (del) {
         const [arr, itemId] = del.split(":");
         if (confirm("Excluir este item?")) {
+          pushUndo("exclusão");
           state[arr] = state[arr].filter(x => x.id !== itemId);
           save(); render(); toast("Item excluído.");
         }
@@ -1202,6 +1512,7 @@
       if (taxDelete) {
         const [type, name] = taxDelete.split(":");
         if (confirm(`Excluir ${type === "theme" ? "tema" : "categoria"}? Os itens não serão apagados.`)) {
+          pushUndo("excluir taxonomia");
           if (type === "theme") state.themes = state.themes.filter(x => x !== name);
           if (type === "category") state.categories = state.categories.filter(x => x !== name);
           allItems().forEach(x => { if (x[type] === name) x[type] = ""; });
@@ -1211,17 +1522,27 @@
 
       const color = e.target.closest("[data-color]")?.dataset.color;
       if (color) { state.settings.primary = color; save(); render(); }
+
+      // Filter favorite toggle
+      const filterFav = e.target.closest("[data-filter-fav]")?.dataset.filterFav;
+      if (filterFav) {
+        activeFilters[filterFav].favorite = !activeFilters[filterFav].favorite;
+        render();
+      }
     });
+
+    // Debounced input for search
+    const debouncedRender = debounce(() => render(), 200);
 
     document.addEventListener("input", e => {
       const q = e.target.closest("[data-filter-q]");
       if (q) {
         activeFilters[q.dataset.filterQ].q = q.value;
-        render();
+        debouncedRender();
       }
       if (e.target.id === "globalSearch") {
         activeFilters.global = e.target.value;
-        renderLibrary();
+        debounce(() => renderLibrary(), 250)();
       }
       if (e.target.id === "intensityInput") $("#intLabel").textContent = e.target.value;
 
@@ -1263,6 +1584,7 @@
       const fd = new FormData(e.target);
 
       if (e.target.id === "affirmationForm") {
+        pushUndo("salvar afirmação");
         const existing = state.affirmations.find(x => x.id === fd.get("id"));
         const item = {
           id: fd.get("id") || id(), title: fd.get("title").trim(), text: fd.get("text").trim(),
@@ -1272,20 +1594,23 @@
         if (!item.text) return toast("Informe o texto.");
         addTax(item);
         state.affirmations = existing ? state.affirmations.map(x => x.id === item.id ? item : x) : [item, ...state.affirmations];
-        save(); closeSheet(); toast("Afirmação salva."); setRoute("library");
+        save(); closeSheet(); toast("Afirmação salva!"); setRoute("library");
       }
 
       if (e.target.id === "bulkAffirmationsForm") {
+        pushUndo("importar afirmações");
         const chunks = splitBulk(fd.get("bulk"), fd.get("mode"));
         const theme = fd.get("theme").trim(), category = fd.get("category").trim(), tags = parseTags(fd.get("tags"));
         const now = nowIso();
         const items = chunks.map(text => ({ id: id(), title: text.slice(0, 54), text, theme, category, tags, favorite: false, createdAt: now, updatedAt: now }));
         items.forEach(addTax);
         state.affirmations = [...items, ...state.affirmations];
-        save(); closeSheet(); toast(`${items.length} afirmação(ões) importada(s).`); renderLibrary();
+        save(); closeSheet(); toast(`${items.length} afirmação(ões) importada(s)!`); renderLibrary();
+        if (items.length >= 5) confetti();
       }
 
       if (e.target.id === "beliefForm") {
+        pushUndo("salvar crença");
         const existing = state.beliefs.find(x => x.id === fd.get("id"));
         const item = {
           id: fd.get("id") || id(), title: fd.get("title").trim(), type: fd.get("type"),
@@ -1298,10 +1623,11 @@
         if (!item.current && !item.newBelief) return toast("Informe a crença.");
         addTax(item);
         state.beliefs = existing ? state.beliefs.map(x => x.id === item.id ? item : x) : [item, ...state.beliefs];
-        save(); closeSheet(); toast("Crença salva."); renderLibrary();
+        save(); closeSheet(); toast("Crença salva!"); renderLibrary();
       }
 
       if (e.target.id === "bulkBeliefsForm") {
+        pushUndo("importar crenças");
         const lines = splitBulk(fd.get("bulk"), "lines");
         const theme = fd.get("theme").trim(), category = fd.get("category").trim(), tags = parseTags(fd.get("tags"));
         const now = nowIso();
@@ -1311,10 +1637,12 @@
         });
         items.forEach(addTax);
         state.beliefs = [...items, ...state.beliefs];
-        save(); closeSheet(); toast(`${items.length} crença(s) importada(s).`); renderLibrary();
+        save(); closeSheet(); toast(`${items.length} crença(s) importada(s)!`); renderLibrary();
+        if (items.length >= 5) confetti();
       }
 
       if (e.target.id === "insightForm") {
+        pushUndo("salvar insight");
         const existing = state.insights.find(x => x.id === fd.get("id"));
         const item = {
           id: fd.get("id") || id(), title: fd.get("title").trim(), text: fd.get("text").trim(),
@@ -1324,20 +1652,23 @@
         if (!item.title && !item.text) return toast("Informe o insight.");
         addTax(item);
         state.insights = existing ? state.insights.map(x => x.id === item.id ? item : x) : [item, ...state.insights];
-        save(); closeSheet(); toast("Insight salvo."); renderLibrary();
+        save(); closeSheet(); toast("Insight salvo!"); renderLibrary();
       }
 
       if (e.target.id === "bulkInsightsForm") {
+        pushUndo("importar insights");
         const chunks = splitBulk(fd.get("bulk"), fd.get("mode"));
         const theme = fd.get("theme").trim(), category = fd.get("category").trim(), tags = parseTags(fd.get("tags"));
         const now = nowIso();
         const items = chunks.map(text => ({ id: id(), title: text.slice(0, 54), text, theme, category, tags, favorite: false, createdAt: now, updatedAt: now }));
         items.forEach(addTax);
         state.insights = [...items, ...state.insights];
-        save(); closeSheet(); toast(`${items.length} insight(s) importado(s).`); renderLibrary();
+        save(); closeSheet(); toast(`${items.length} insight(s) importado(s)!`); renderLibrary();
+        if (items.length >= 5) confetti();
       }
 
       if (e.target.id === "imageForm") {
+        pushUndo("salvar imagem");
         const existing = state.board.find(x => x.id === fd.get("id"));
         const file = fd.get("image");
         let image = existing?.image || "";
@@ -1350,22 +1681,22 @@
         };
         addTax(item);
         state.board = existing ? state.board.map(x => x.id === item.id ? item : x) : [item, ...state.board];
-        save(); closeSheet(); toast("Imagem salva."); setRoute("board");
+        save(); closeSheet(); toast("Imagem salva!"); setRoute("board");
       }
 
       if (e.target.id === "taxonomyForm") {
         const name = fd.get("name").trim();
         const type = e.target.dataset.type;
         if (!name) return toast("Informe o nome.");
+        pushUndo("criar taxonomia");
         if (type === "theme" && !state.themes.includes(name)) state.themes.push(name);
         if (type === "category" && !state.categories.includes(name)) state.categories.push(name);
-        save(); closeSheet(); toast("Criado."); renderLibrary();
+        save(); closeSheet(); toast("Criado!"); renderLibrary();
       }
     });
 
     window.addEventListener("beforeinstallprompt", e => {
       e.preventDefault();
-      // Intencionalmente discreto: instalação pode ser adicionada em Ajustes no futuro.
     });
 
     if ("speechSynthesis" in window) {
@@ -1377,6 +1708,7 @@
     }
   }
 
+  // ─── Service Worker ───
   async function registerSW() {
     if ("serviceWorker" in navigator) {
       try { await navigator.serviceWorker.register("./sw.js"); }
@@ -1384,8 +1716,10 @@
     }
   }
 
+  // ─── Init ───
   applySettings();
   bind();
+  bindKeyboard();
   render();
   registerSW();
 })();

@@ -3,17 +3,54 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b12" />
-  <meta name="description" content="PWA local-first para afirmações, crenças, insights, visual board, prática guiada e TTS pt-BR." />
+  <meta name="theme-color" content="#0b0b12" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f7f7fb" media="(prefers-color-scheme: light)" />
+  <meta name="description" content="PWA local-first premium para afirmações, reprogramação de crenças, insights, visual board, prática guiada com timer e TTS pt-BR. Sem login, sem rastreamento." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Painel Mental" />
+  <meta name="application-name" content="Painel Mental" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="msapplication-TileColor" content="#7c3aed" />
+  <meta name="color-scheme" content="light dark" />
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="Meu Painel Mental — Premium" />
+  <meta property="og:description" content="Afirmações, crenças, insights, visual board e prática guiada. Tudo local, sem backend." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./icons/icon-512.svg" />
+
   <title>Meu Painel Mental</title>
+
+  <!-- Preload critical resources -->
+  <link rel="preload" href="./styles.css" as="style" />
+  <link rel="preload" href="./app.js" as="script" />
+
+  <!-- PWA -->
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icons/icon-192.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+
+  <!-- DNS Prefetch (for potential future integrations) -->
+  <link rel="dns-prefetch" href="//fonts.googleapis.com" />
+
+  <!-- Stylesheet -->
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div id="app" class="app">
-    <main id="main" class="main" aria-live="polite"></main>
+    <main id="main" class="main" aria-live="polite" role="main">
+      <!-- Skeleton loading while JS initializes -->
+      <div class="view" aria-hidden="true">
+        <div class="skeleton skeleton-card" style="height:340px;margin-bottom:20px"></div>
+        <div class="skeleton skeleton-line" style="width:40%;margin-top:24px"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px">
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+      </div>
+    </main>
 
     <aside id="miniPlayer" class="mini-player" hidden aria-label="Player de leitura em voz alta"></aside>
 
@@ -22,11 +59,11 @@
     </button>
 
     <nav id="bottomNav" class="bottom-nav" aria-label="Navegação principal">
-      <button type="button" data-route="today" class="active"><span class="i i-home"></span><small>Hoje</small></button>
-      <button type="button" data-route="practice"><span class="i i-play"></span><small>Praticar</small></button>
-      <button type="button" data-route="library"><span class="i i-library"></span><small>Biblioteca</small></button>
-      <button type="button" data-route="board"><span class="i i-image"></span><small>Board</small></button>
-      <button type="button" data-route="settings"><span class="i i-settings"></span><small>Ajustes</small></button>
+      <button type="button" data-route="today" class="active" aria-label="Hoje"><span class="i i-home"></span><small>Hoje</small></button>
+      <button type="button" data-route="practice" aria-label="Praticar"><span class="i i-play"></span><small>Praticar</small></button>
+      <button type="button" data-route="library" aria-label="Biblioteca"><span class="i i-library"></span><small>Biblioteca</small></button>
+      <button type="button" data-route="board" aria-label="Visual Board"><span class="i i-image"></span><small>Board</small></button>
+      <button type="button" data-route="settings" aria-label="Ajustes"><span class="i i-settings"></span><small>Ajustes</small></button>
     </nav>
 
     <div id="sheetBackdrop" class="sheet-backdrop" hidden>
@@ -45,8 +82,9 @@
       </section>
     </div>
 
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
+
   <script src="./app.js" defer></script>
 </body>
 </html>
