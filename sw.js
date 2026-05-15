@@ -1,4 +1,4 @@
-const CACHE_NAME = "painel-mental-v4-design-premium";
+const CACHE_NAME = "painel-mental-v5-sober-premium";
 const APP_ASSETS = [
   "./",
   "./index.html",
