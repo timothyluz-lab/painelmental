@@ -1,4 +1,4 @@
-const CACHE_NAME = "painel-mental-v5-ios-premium";
+const CACHE_NAME = "painel-mental-v5.1-refined";
 const APP_ASSETS = [
   "./",
   "./index.html",

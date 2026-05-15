@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "5.0.0-ios-premium";
+  const APP_VERSION = "5.1.0-refined";
   const KEY = "painelMentalPwa.v5.iosPremium";
   const LEGACY_KEYS = [
     "painelMentalPwa.v4.designPremium",
@@ -20,6 +20,8 @@
       accent: "#06b6d4",
       fontScale: 1,
       motion: "on",
+      notifyEnabled: false,
+      notifyTime: "08:00",
       tts: { voiceURI: "", rate: 0.96, pitch: 1, volume: 1 }
     },
     affirmations: [],
@@ -87,6 +89,65 @@
     return target;
   }
 
+  // ─── Debounce ───
+  function debounce(fn, delay = 150) {
+    let timer;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), delay);
+    };
+  }
+
+  // ─── List Limit (lazy rendering) ───
+  const listLimit = { affirmations: 20, beliefs: 20, insights: 20 };
+
+  // ─── IndexedDB for Images ───
+  class ImageDB {
+    constructor() {
+      this.dbName = "painelmental-images";
+      this.storeName = "images";
+      this.version = 1;
+      this._db = null;
+    }
+    open() {
+      if (this._db) return Promise.resolve(this._db);
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(this.dbName, this.version);
+        req.onupgradeneeded = () => { req.result.createObjectStore(this.storeName); };
+        req.onsuccess = () => { this._db = req.result; resolve(this._db); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async put(key, data) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(this.storeName, "readwrite");
+        tx.objectStore(this.storeName).put(data, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    async get(key) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(this.storeName, "readonly");
+        const req = tx.objectStore(this.storeName).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async delete(key) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(this.storeName, "readwrite");
+        tx.objectStore(this.storeName).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+  }
+  const imageDB = new ImageDB();
+
   // ─── Haptic Feedback ───
   function haptic(style = "light") {
     if (!navigator.vibrate) return;
@@ -143,13 +204,19 @@
     return `<span class="i ${icons[name] || name} ${cls}" aria-hidden="true"></span>`;
   }
 
+  // ─── Skeleton Loading ───
+  function renderSkeleton() {
+    const card = `<div class="skeleton-card"><div class="skeleton-line short"></div><div class="skeleton-line medium"></div><div class="skeleton-line"></div></div>`;
+    main.innerHTML = `<section class="view"><div class="grid two" style="margin-top:16px">${card}${card}${card}</div></section>`;
+  }
+
   // ─── Routing ───
   function setRoute(next) {
     route = next;
     $$("#bottomNav button").forEach(b => b.classList.toggle("active", b.dataset.route === route));
     haptic("light");
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    renderSkeleton();
+    setTimeout(() => { render(); window.scrollTo({ top: 0, behavior: "smooth" }); }, 60);
   }
 
   function render() {
@@ -160,10 +227,19 @@
     if (route === "board") renderBoard();
     if (route === "settings") renderSettings();
     renderMiniPlayer();
+    loadIdbImages();
   }
 
   function randomOf(arr) {
     return arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
+  }
+
+  function dailyOf(arr) {
+    if (!arr.length) return null;
+    const day = todayIso();
+    let hash = 0;
+    for (let i = 0; i < day.length; i++) { hash = ((hash << 5) - hash) + day.charCodeAt(i); hash |= 0; }
+    return arr[Math.abs(hash) % arr.length];
   }
 
   function stats() {
@@ -196,7 +272,7 @@
   // ─── Render: Today (Compact Hero + Horizontal Stats) ───
   function renderToday() {
     const s = stats();
-    const aff = randomOf(state.affirmations);
+    const aff = dailyOf(state.affirmations);
     const belief = randomOf(state.beliefs);
     const insight = randomOf(state.insights);
     const img = randomOf(state.board);
@@ -351,7 +427,10 @@
   }
 
   function listAffirmations() {
-    const items = filterItems(state.affirmations, activeFilters.affirmations);
+    const allFiltered = filterItems(state.affirmations, activeFilters.affirmations);
+    const limit = listLimit.affirmations;
+    const items = allFiltered.slice(0, limit);
+    const remaining = allFiltered.length - items.length;
     return `
       <div class="section-head" style="margin-top:14px">
         <div><h2>Afirmações</h2></div>
@@ -361,7 +440,7 @@
         </div>
       </div>
       ${filterToolbar("affirmations")}
-      ${items.length ? `<div class="grid two section">${items.map(x => affirmationCard(x)).join("")}</div>` : emptyState("quote", "Nenhuma afirmação", "Inclua uma afirmação ou use inclusão em massa.", "Criar afirmação", "add-affirmation")}`;
+      ${items.length ? `<div class="grid two section">${items.map(x => affirmationCard(x)).join("")}</div>${remaining > 0 ? `<button class="load-more-btn" data-action="load-more-affirmations">Ver mais (${remaining} restantes)</button>` : ""}` : emptyState("quote", "Nenhuma afirmação", "Inclua uma afirmação ou use inclusão em massa.", "Criar afirmação", "add-affirmation")}`;
   }
 
   function listBeliefs() {
@@ -372,7 +451,10 @@
       <option value="transicao" ${f.type === "transicao" ? "selected" : ""}>Transição</option>
       <option value="fortalecedora" ${f.type === "fortalecedora" ? "selected" : ""}>Fortalecedora</option>
     </select>`;
-    const items = filterItems(state.beliefs, f);
+    const allFiltered = filterItems(state.beliefs, f);
+    const limit = listLimit.beliefs;
+    const items = allFiltered.slice(0, limit);
+    const remaining = allFiltered.length - items.length;
     return `
       <div class="section-head" style="margin-top:14px">
         <div><h2>Crenças</h2></div>
@@ -382,11 +464,14 @@
         </div>
       </div>
       ${filterToolbar("beliefs", extra)}
-      ${items.length ? `<div class="grid two section">${items.map(x => beliefCard(x)).join("")}</div>` : emptyState("belief", "Nenhuma crença", "Mapeie uma crença limitante e sua substituta.", "Mapear crença", "add-belief")}`;
+      ${items.length ? `<div class="grid two section">${items.map(x => beliefCard(x)).join("")}</div>${remaining > 0 ? `<button class="load-more-btn" data-action="load-more-beliefs">Ver mais (${remaining} restantes)</button>` : ""}` : emptyState("belief", "Nenhuma crença", "Mapeie uma crença limitante e sua substituta.", "Mapear crença", "add-belief")}`;
   }
 
   function listInsights() {
-    const items = filterItems(state.insights, activeFilters.insights);
+    const allFiltered = filterItems(state.insights, activeFilters.insights);
+    const limit = listLimit.insights;
+    const items = allFiltered.slice(0, limit);
+    const remaining = allFiltered.length - items.length;
     return `
       <div class="section-head" style="margin-top:14px">
         <div><h2>Insights</h2></div>
@@ -396,7 +481,7 @@
         </div>
       </div>
       ${filterToolbar("insights")}
-      ${items.length ? `<div class="grid two section">${items.map(x => insightCard(x)).join("")}</div>` : emptyState("bulb", "Nenhum insight", "Guarde ideias e lembretes para revisitar.", "Criar insight", "add-insight")}`;
+      ${items.length ? `<div class="grid two section">${items.map(x => insightCard(x)).join("")}</div>${remaining > 0 ? `<button class="load-more-btn" data-action="load-more-insights">Ver mais (${remaining} restantes)</button>` : ""}` : emptyState("bulb", "Nenhum insight", "Guarde ideias e lembretes para revisitar.", "Criar insight", "add-insight")}`;
   }
 
   function listThemes() {
@@ -517,6 +602,14 @@
               <button class="danger-btn" data-action="wipe">${hIcon("trash")}Apagar</button>
             </div>
           </section>
+
+          <section class="card">
+            <h3>Lembrete diário</h3>
+            <p>Receba uma notificação às 8h com sua afirmação do dia.</p>
+            <div class="card-actions">
+              <button class="${s.notifyEnabled ? "danger-btn" : "primary-btn"}" data-action="toggle-notify">${s.notifyEnabled ? "Desativar" : "Ativar"} lembrete</button>
+            </div>
+          </section>
         </div>
 
         <section class="section">
@@ -553,7 +646,7 @@
   }
 
   function affirmationCard(item, compact = false) {
-    return `<article class="card">
+    return `<article class="card card--affirmation">
       <p class="kicker">Afirmação</p>
       <div class="quote-text">${esc(item.text || "")}</div>
       ${meta(item)}
@@ -570,7 +663,7 @@
 
   function beliefCard(item, compact = false) {
     const intensity = Math.max(0, Math.min(10, Number(item.intensity || 0))) * 10;
-    return `<article class="card">
+    return `<article class="card card--belief">
       <p class="kicker">Crença · ${esc(labelBeliefType(item.type))}</p>
       <div class="belief-pair">
         <div class="belief-line"><b>Atual</b>${esc(item.current || "—")}</div>
@@ -590,7 +683,7 @@
   }
 
   function insightCard(item, compact = false) {
-    return `<article class="card">
+    return `<article class="card card--insight">
       <p class="kicker">Insight</p>
       <h3>${esc(item.title || "")}</h3>
       <p>${esc((item.text || "").slice(0, 120))}${(item.text || "").length > 120 ? "..." : ""}</p>
@@ -607,8 +700,10 @@
   }
 
   function imageCard(item) {
+    const src = item.image && item.image.startsWith("idb:") ? "" : (item.image || "");
+    const idbKey = item.image && item.image.startsWith("idb:") ? item.id : null;
     return `<article class="card board-card">
-      <img class="board-img" src="${item.image}" alt="${esc(item.title || "Imagem")}" loading="lazy">
+      <img class="board-img" ${src ? `src="${src}"` : ""} ${idbKey ? `data-idb-src="${idbKey}"` : ""} alt="${esc(item.title || "Imagem")}" loading="lazy">
       <div class="board-body">
         <h3>${esc(item.title || "")}</h3>
         ${meta(item)}
@@ -623,10 +718,25 @@
   }
 
   function imageHighlight(item) {
+    const src = item.image && item.image.startsWith("idb:") ? "" : (item.image || "");
+    const idbKey = item.image && item.image.startsWith("idb:") ? item.id : null;
     return `<article class="card board-card">
-      <img class="board-img" src="${item.image}" alt="${esc(item.title || "")}" loading="lazy">
+      <img class="board-img" ${src ? `src="${src}"` : ""} ${idbKey ? `data-idb-src="${idbKey}"` : ""} alt="${esc(item.title || "")}" loading="lazy">
       <div class="board-body"><h3>${esc(item.title || "Visual")}</h3></div>
     </article>`;
+  }
+
+  function loadIdbImages() {
+    $$("[data-idb-src]").forEach(async img => {
+      const key = img.dataset.idbSrc;
+      try {
+        const data = await imageDB.get(key);
+        if (data) img.src = data;
+      } catch {
+        const item = state.board.find(x => x.id === key);
+        if (item && item.image && !item.image.startsWith("idb:")) img.src = item.image;
+      }
+    });
   }
 
   function taxonomyCard(name, type) {
@@ -934,9 +1044,10 @@
   function prevTTS() { if (!queue.length) return; speechSynthesis.cancel(); queueIndex = Math.max(0, queueIndex - 1); speakCurrent(); }
 
   function renderMiniPlayer() {
-    if (!playerState.playing && !queue.length) { miniPlayer.hidden = true; return; }
+    if (!playerState.playing && !queue.length) { miniPlayer.hidden = true; $("#fab").hidden = false; return; }
     const pct = queue.length ? ((queueIndex + 1) / queue.length) * 100 : 0;
     miniPlayer.hidden = false;
+    $("#fab").hidden = !miniPlayer.hidden;
     miniPlayer.innerHTML = `
       <div class="player-title">
         <b>${esc(playerState.title || "Leitura")}</b>
@@ -995,9 +1106,11 @@
 
   function showSlide() {
     const item = state.board[slideshowIndex];
+    const src = item.image && item.image.startsWith("idb:") ? "" : item.image;
+    const idbKey = item.image && item.image.startsWith("idb:") ? item.id : null;
     openSheet("Slideshow", `${slideshowIndex + 1}/${state.board.length}`, `
       <div class="slideshow">
-        <img src="${item.image}" alt="${esc(item.title || "")}">
+        <img ${src ? `src="${src}"` : ""} ${idbKey ? `data-idb-src="${idbKey}"` : ""} alt="${esc(item.title || "")}">
         <div>
           <h3>${esc(item.title || "")}</h3>
           <p>${esc(item.description || "")}</p>
@@ -1007,6 +1120,7 @@
           <button class="primary-btn" id="slideNext">${hIcon("next")}Próxima</button>
         </div>
       </div>`);
+    loadIdbImages();
     $("#slidePrev").onclick = () => { slideshowIndex = (slideshowIndex - 1 + state.board.length) % state.board.length; showSlide(); };
     $("#slideNext").onclick = () => { slideshowIndex = (slideshowIndex + 1) % state.board.length; showSlide(); };
   }
@@ -1108,6 +1222,10 @@
           "test-tts": () => speakText("Esta é uma leitura de teste em português do Brasil.", "Teste"),
           "export-all": exportAll,
           "import-json": () => $("#importFile")?.click(),
+          "load-more-affirmations": () => { listLimit.affirmations += 20; renderLibrary(); },
+          "load-more-beliefs": () => { listLimit.beliefs += 20; renderLibrary(); },
+          "load-more-insights": () => { listLimit.insights += 20; renderLibrary(); },
+          "toggle-notify": toggleDailyNotification,
           "wipe": () => {
             if (confirm("Apagar todos os dados? Ação irreversível.")) {
               localStorage.removeItem(KEY);
@@ -1192,11 +1310,15 @@
       if (color) { state.settings.primary = color; haptic("light"); save(); render(); }
     });
 
+    // Debounced render for search inputs
+    const debouncedRender = debounce(() => render(), 150);
+    const debouncedLibrary = debounce(() => renderLibrary(), 150);
+
     // Input events
     document.addEventListener("input", e => {
       const q = e.target.closest("[data-filter-q]");
-      if (q) { activeFilters[q.dataset.filterQ].q = q.value; render(); }
-      if (e.target.id === "globalSearch") { activeFilters.global = e.target.value; renderLibrary(); }
+      if (q) { activeFilters[q.dataset.filterQ].q = q.value; debouncedRender(); }
+      if (e.target.id === "globalSearch") { activeFilters.global = e.target.value; debouncedLibrary(); }
       if (e.target.id === "intensityInput") $("#intLabel").textContent = e.target.value;
 
       const settingIds = {
@@ -1316,10 +1438,19 @@
         const existing = state.board.find(x => x.id === fd.get("id"));
         const file = fd.get("image");
         let image = existing?.image || "";
-        if (file && file.size) image = await compressImage(file);
+        const itemId = fd.get("id") || id();
+        if (file && file.size) {
+          const base64 = await compressImage(file);
+          try {
+            await imageDB.put(itemId, base64);
+            image = `idb:${itemId}`;
+          } catch {
+            image = base64;
+          }
+        }
         if (!image) return toast("Escolha uma imagem.");
         const item = {
-          id: fd.get("id") || id(), title: fd.get("title").trim(), description: fd.get("description").trim(),
+          id: itemId, title: fd.get("title").trim(), description: fd.get("description").trim(),
           image, theme: fd.get("theme").trim(), category: fd.get("category").trim(), tags: parseTags(fd.get("tags")),
           favorite: fd.get("favorite") === "on", createdAt: existing?.createdAt || nowIso(), updatedAt: nowIso()
         };
@@ -1356,9 +1487,104 @@
     }
   }
 
+  // ─── Daily Notification Reminder ───
+  let notifyInterval = null;
+
+  function toggleDailyNotification() {
+    if (!state.settings.notifyEnabled) {
+      if (!("Notification" in window)) return toast("Notificações não suportadas.");
+      Notification.requestPermission().then(perm => {
+        if (perm === "granted") {
+          state.settings.notifyEnabled = true;
+          state.settings.notifyTime = "08:00";
+          save();
+          startNotifyCheck();
+          haptic("success");
+          toast("Lembrete diário ativado!");
+          render();
+        } else {
+          toast("Permissão de notificação negada.");
+        }
+      });
+    } else {
+      state.settings.notifyEnabled = false;
+      save();
+      stopNotifyCheck();
+      haptic("light");
+      toast("Lembrete desativado.");
+      render();
+    }
+  }
+
+  function startNotifyCheck() {
+    stopNotifyCheck();
+    notifyInterval = setInterval(checkNotify, 60000);
+    checkNotify();
+  }
+
+  function stopNotifyCheck() {
+    if (notifyInterval) { clearInterval(notifyInterval); notifyInterval = null; }
+  }
+
+  function checkNotify() {
+    if (!state.settings.notifyEnabled) return;
+    const now = new Date();
+    const [h, m] = (state.settings.notifyTime || "08:00").split(":").map(Number);
+    const lastNotify = localStorage.getItem("lastNotifyDate");
+    const today = todayIso();
+    if (lastNotify === today) return;
+    if (now.getHours() === h && now.getMinutes() === m) {
+      localStorage.setItem("lastNotifyDate", today);
+      const aff = dailyOf(state.affirmations);
+      new Notification("Painel Mental", {
+        body: aff ? aff.text : "Hora de praticar suas afirmações!",
+        icon: "./icon-192.svg"
+      });
+    }
+  }
+
+  // ─── Swipe-to-dismiss on Sheet ───
+  function setupSheetSwipe() {
+    const handle = $(".sheet-handle");
+    const sheet = $("#sheet");
+    if (!handle || !sheet) return;
+    let startY = 0;
+    let currentY = 0;
+    let isDragging = false;
+
+    handle.addEventListener("touchstart", e => {
+      startY = e.touches[0].clientY;
+      currentY = startY;
+      isDragging = true;
+      sheet.classList.add("dragging");
+    }, { passive: true });
+
+    document.addEventListener("touchmove", e => {
+      if (!isDragging) return;
+      currentY = e.touches[0].clientY;
+      const diff = currentY - startY;
+      if (diff > 0) {
+        sheet.style.transform = `translateY(${diff}px)`;
+      }
+    }, { passive: true });
+
+    document.addEventListener("touchend", () => {
+      if (!isDragging) return;
+      isDragging = false;
+      sheet.classList.remove("dragging");
+      const diff = currentY - startY;
+      if (diff > 100) {
+        closeSheet();
+      }
+      sheet.style.transform = "";
+    });
+  }
+
   // ─── Init ───
   applySettings();
   bind();
   render();
   registerSW();
+  setupSheetSwipe();
+  if (state.settings.notifyEnabled) startNotifyCheck();
 })();
