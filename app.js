@@ -1,9 +1,10 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "4.0.0-design-premium";
-  const KEY = "painelMentalPwa.v4.designPremium";
+  const APP_VERSION = "5.0.0-ios-premium";
+  const KEY = "painelMentalPwa.v5.iosPremium";
   const LEGACY_KEYS = [
+    "painelMentalPwa.v4.designPremium",
     "painelMentalPwa.v3.crencas",
     "painelMentalPwa.v2.premium",
     "painelMentalPwa.v1"
@@ -11,7 +12,7 @@
 
   const DEFAULT_STATE = {
     settings: {
-      appName: "Meu Painel Mental",
+      appName: "Painel Mental",
       subtitle: "",
       opening: "",
       theme: "auto",
@@ -29,7 +30,8 @@
     categories: [],
     practiceLog: [],
     recent: [],
-    ui: { libraryTab: "affirmations", search: "", filters: {} }
+    ui: { libraryTab: "affirmations", search: "", filters: {} },
+    onboarded: false
   };
 
   let state = loadState();
@@ -65,10 +67,9 @@
     star: "i-star", edit: "i-edit", trash: "i-trash", tag: "i-tag", volume: "i-volume", upload: "i-upload", download: "i-download"
   };
 
+  // ─── Utilities ───
   function esc(v = "") {
-    return String(v)
-      .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+    return String(v).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
   }
   function id() { return crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
   function todayIso() { return new Date().toISOString().slice(0, 10); }
@@ -86,6 +87,14 @@
     return target;
   }
 
+  // ─── Haptic Feedback ───
+  function haptic(style = "light") {
+    if (!navigator.vibrate) return;
+    const patterns = { light: [8], medium: [15], heavy: [25], success: [10, 30, 10], error: [40, 20, 40] };
+    navigator.vibrate(patterns[style] || patterns.light);
+  }
+
+  // ─── State Management ───
   function loadState() {
     try {
       let raw = localStorage.getItem(KEY);
@@ -113,29 +122,32 @@
   }
 
   function applySettings() {
-    document.title = state.settings.appName || "Meu Painel Mental";
+    document.title = state.settings.appName || "Painel Mental";
     document.documentElement.dataset.theme = state.settings.theme || "auto";
     document.documentElement.dataset.motion = state.settings.motion || "on";
     document.documentElement.style.setProperty("--primary", state.settings.primary || "#7c3aed");
     document.documentElement.style.setProperty("--accent", state.settings.accent || "#06b6d4");
     document.documentElement.style.setProperty("--fs", state.settings.fontScale || 1);
-    $("meta[name='theme-color']")?.setAttribute("content", state.settings.theme === "light" ? "#f7f7fb" : "#030409");
+    $("meta[name='theme-color']")?.setAttribute("content", state.settings.theme === "light" ? "#f5f5f7" : "#000000");
   }
 
   function toast(message) {
     toastEl.textContent = message;
     toastEl.classList.add("show");
+    haptic("light");
     clearTimeout(toastEl._t);
-    toastEl._t = setTimeout(() => toastEl.classList.remove("show"), 2400);
+    toastEl._t = setTimeout(() => toastEl.classList.remove("show"), 2200);
   }
 
   function hIcon(name, cls = "") {
     return `<span class="i ${icons[name] || name} ${cls}" aria-hidden="true"></span>`;
   }
 
+  // ─── Routing ───
   function setRoute(next) {
     route = next;
     $$("#bottomNav button").forEach(b => b.classList.toggle("active", b.dataset.route === route));
+    haptic("light");
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -180,71 +192,89 @@
     return count;
   }
 
+
+  // ─── Render: Today (Compact Hero + Horizontal Stats) ───
   function renderToday() {
     const s = stats();
     const aff = randomOf(state.affirmations);
     const belief = randomOf(state.beliefs);
     const insight = randomOf(state.insights);
     const img = randomOf(state.board);
-    const dateLabel = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+    const dateLabel = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "short" });
+    const greeting = getGreeting();
+
     main.innerHTML = `
       <section class="view">
         <article class="hero-card">
           <div class="hero-content">
-            <p class="kicker">${dateLabel}</p>
-            <h1 class="hero-title">${esc(state.settings.appName)}</h1>
-            ${state.settings.opening ? `<p class="hero-sub">${esc(state.settings.opening)}</p>` : ""}
+            <p class="hero-date">${dateLabel}</p>
+            <h1 class="hero-title">${esc(greeting)}</h1>
+            ${state.settings.opening ? `<p class="hero-sub">${esc(state.settings.opening)}</p>` : `<p class="hero-sub">Seu espaço de reprogramação mental.</p>`}
             <div class="hero-actions">
-              <button class="primary-btn" data-action="start-quick">${hIcon("play")}Começar prática</button>
-              <button class="ghost-btn" data-action="speak-today">${hIcon("volume")}Ouvir destaque</button>
-              <button class="ghost-btn" data-route-jump="library">${hIcon("library")}Biblioteca</button>
-            </div>
-            <div class="stat-grid">
-              <div class="stat"><strong>${s.affirmations}</strong><small>afirmações</small></div>
-              <div class="stat"><strong>${s.beliefs}</strong><small>crenças</small></div>
-              <div class="stat"><strong>${s.insights}</strong><small>insights</small></div>
-              <div class="stat"><strong>${s.streak}</strong><small>dias seguidos</small></div>
+              <button class="primary-btn" data-action="start-quick">${hIcon("play")}Praticar</button>
+              <button class="ghost-btn" data-action="speak-today">${hIcon("volume")}Ouvir</button>
             </div>
           </div>
         </article>
 
+        <div class="stat-row">
+          <div class="stat"><strong>${s.affirmations}</strong><small>Afirmações</small></div>
+          <div class="stat"><strong>${s.beliefs}</strong><small>Crenças</small></div>
+          <div class="stat"><strong>${s.insights}</strong><small>Insights</small></div>
+          <div class="stat"><strong>${s.streak}</strong><small>Sequência</small></div>
+          <div class="stat"><strong>${s.board}</strong><small>Imagens</small></div>
+        </div>
+
+        ${(aff || belief || insight || img) ? `
         <section class="section">
           <div class="section-head">
-            <div><h2>Destaques</h2></div>
+            <div><h2>Destaques de hoje</h2></div>
             <button class="ghost-btn" data-action="log-practice">${hIcon("star")}Registrar</button>
           </div>
           <div class="grid two">
-            ${aff ? affirmationCard(aff, true) : emptyMini("quote", "Sem afirmações", "Inclua sua primeira afirmação.")}
-            ${belief ? beliefCard(belief, true) : emptyMini("belief", "Sem crenças", "Mapeie uma crença para transformar.")}
-            ${insight ? insightCard(insight, true) : emptyMini("bulb", "Sem insights", "Guarde aprendizados importantes.")}
-            ${img ? imageHighlight(img) : emptyMini("image", "Sem imagens", "Adicione imagens ao Visual Board.")}
+            ${aff ? affirmationCard(aff, true) : ""}
+            ${belief ? beliefCard(belief, true) : ""}
+            ${insight ? insightCard(insight, true) : ""}
+            ${img ? imageHighlight(img) : ""}
           </div>
-        </section>
+        </section>` : `
+        <div class="empty section">
+          <div class="empty-icon">${hIcon("plus", "i-lg")}</div>
+          <h3>Comece por aqui</h3>
+          <p>Adicione afirmações, crenças ou insights para criar seu painel mental personalizado.</p>
+          <button class="primary-btn" data-action="add-affirmation">${hIcon("plus")}Primeira afirmação</button>
+        </div>`}
       </section>`;
   }
 
+  function getGreeting() {
+    const h = new Date().getHours();
+    const name = state.settings.appName || "Painel Mental";
+    if (h < 12) return `Bom dia`;
+    if (h < 18) return `Boa tarde`;
+    return `Boa noite`;
+  }
+
+  // ─── Render: Practice ───
   function renderPractice() {
     main.innerHTML = `
       <section class="view">
-        ${screenTitle("Praticar", "", `
-          <button class="primary-btn" data-action="start-quick">${hIcon("play")}Sessão rápida</button>
-        `)}
-        <div class="grid three">
-          ${practiceCard("Prática rápida", "2 min", "3 afirmações + 1 registro.", "start-quick", "play")}
-          ${practiceCard("Reprogramação profunda", "10 min", "Crença, afirmações e visualização.", "start-deep", "belief")}
-          ${practiceCard("Ouvir afirmações", "Áudio", "TTS com vozes pt-BR.", "speak-filtered-affirmations", "volume")}
-          ${practiceCard("Revisar crenças", "Foco", "Leia e ouça crenças em transição.", "speak-beliefs", "belief")}
-          ${practiceCard("Visualização", "Board", "Slideshow das imagens cadastradas.", "start-slideshow", "image")}
-          ${practiceCard("Sessão noturna", "Calma", "Ritmo lento, TTS suave.", "night-session", "star")}
+        ${screenTitle("Praticar", "")}
+        <div class="grid two">
+          ${practiceCard("Rápida", "2 min", "3 afirmações + 1 insight", "start-quick", "play")}
+          ${practiceCard("Profunda", "10 min", "Crença + afirmações + visualização", "start-deep", "belief")}
+          ${practiceCard("Ouvir tudo", "Áudio", "TTS com vozes pt-BR", "speak-filtered-affirmations", "volume")}
+          ${practiceCard("Crenças", "Foco", "Leia e ouça crenças em transição", "speak-beliefs", "belief")}
+          ${practiceCard("Slideshow", "Visual", "Imagens do board em tela cheia", "start-slideshow", "image")}
+          ${practiceCard("Noturna", "Calma", "Ritmo lento, tema escuro", "night-session", "star")}
         </div>
 
         <section class="section">
           <div class="section-head"><div><h2>Progresso</h2></div></div>
-          <div class="stat-grid">
-            <div class="stat"><strong>${state.practiceLog.length}</strong><small>práticas totais</small></div>
-            <div class="stat"><strong>${calcStreak()}</strong><small>sequência atual</small></div>
-            <div class="stat"><strong>${new Set(state.practiceLog.map(x => x.date)).size}</strong><small>dias ativos</small></div>
-            <div class="stat"><strong>${todayIso()}</strong><small>hoje</small></div>
+          <div class="stat-row">
+            <div class="stat"><strong>${state.practiceLog.length}</strong><small>Total</small></div>
+            <div class="stat"><strong>${calcStreak()}</strong><small>Sequência</small></div>
+            <div class="stat"><strong>${new Set(state.practiceLog.map(x => x.date)).size}</strong><small>Dias</small></div>
           </div>
         </section>
       </section>`;
@@ -253,19 +283,19 @@
   function practiceCard(title, time, desc, action, icon) {
     return `<article class="card">
       <p class="kicker">${esc(time)}</p>
-      <h3>${hIcon(icon, "i-lg")} ${esc(title)}</h3>
+      <h3>${hIcon(icon)} ${esc(title)}</h3>
       <p>${esc(desc)}</p>
       <div class="card-actions"><button class="primary-btn" data-action="${action}">${hIcon("play")}Iniciar</button></div>
     </article>`;
   }
 
+
+  // ─── Render: Library ───
   function renderLibrary() {
     const tab = state.ui.libraryTab || "affirmations";
     main.innerHTML = `
       <section class="view">
-        ${screenTitle("Biblioteca", "", `
-          <button class="primary-btn" data-action="quick-add">${hIcon("plus")}Adicionar</button>
-        `)}
+        ${screenTitle("Biblioteca", "")}
         <div class="segmented" role="tablist">
           ${seg("affirmations", "Afirmações", "quote", tab)}
           ${seg("beliefs", "Crenças", "belief", tab)}
@@ -300,13 +330,13 @@
           ${hIcon("search")}
           <input type="search" data-filter-q="${kind}" value="${esc(f.q)}" placeholder="Buscar..." />
         </label>
-        <button class="chip ${f.favorite ? "active" : ""}" data-filter-fav="${kind}">${hIcon("star")}Favoritos</button>
+        <button class="chip ${f.favorite ? "active" : ""}" data-filter-fav="${kind}">${hIcon("star")}Fav</button>
         ${extra}
       </div>
-      <div class="filters" style="margin-top:10px">
-        ${selectChip(kind, "theme", "Todos os temas", state.themes, f.theme)}
-        ${selectChip(kind, "category", "Todas as categorias", state.categories, f.category)}
-        ${selectChip(kind, "sort", "Ordenar", ["recent|Recentes", "old|Antigos", "title|Título", "favorite|Favoritos"], f.sort)}
+      <div class="filters" style="margin-top:8px">
+        ${selectChip(kind, "theme", "Temas", state.themes, f.theme)}
+        ${selectChip(kind, "category", "Categorias", state.categories, f.category)}
+        ${selectChip(kind, "sort", "Ordem", ["recent|Recentes", "old|Antigos", "title|Título", "favorite|Favoritos"], f.sort)}
       </div>
     </div>`;
   }
@@ -323,7 +353,7 @@
   function listAffirmations() {
     const items = filterItems(state.affirmations, activeFilters.affirmations);
     return `
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head" style="margin-top:14px">
         <div><h2>Afirmações</h2></div>
         <div class="title-actions">
           <button class="ghost-btn" data-action="bulk-affirmations">${hIcon("upload")}Massa</button>
@@ -331,20 +361,20 @@
         </div>
       </div>
       ${filterToolbar("affirmations")}
-      ${items.length ? `<div class="grid two section">${items.map(x => affirmationCard(x)).join("")}</div>` : emptyState("quote", "Nenhuma afirmação", "Inclua uma afirmação ou use a inclusão em massa.", "Criar afirmação", "add-affirmation")}`;
+      ${items.length ? `<div class="grid two section">${items.map(x => affirmationCard(x)).join("")}</div>` : emptyState("quote", "Nenhuma afirmação", "Inclua uma afirmação ou use inclusão em massa.", "Criar afirmação", "add-affirmation")}`;
   }
 
   function listBeliefs() {
     const f = activeFilters.beliefs;
     const extra = `<select class="chip" data-filter-select="beliefs:type">
-      <option value="">Todos os tipos</option>
+      <option value="">Tipo</option>
       <option value="limitante" ${f.type === "limitante" ? "selected" : ""}>Limitante</option>
-      <option value="transicao" ${f.type === "transicao" ? "selected" : ""}>Em transição</option>
+      <option value="transicao" ${f.type === "transicao" ? "selected" : ""}>Transição</option>
       <option value="fortalecedora" ${f.type === "fortalecedora" ? "selected" : ""}>Fortalecedora</option>
     </select>`;
     const items = filterItems(state.beliefs, f);
     return `
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head" style="margin-top:14px">
         <div><h2>Crenças</h2></div>
         <div class="title-actions">
           <button class="ghost-btn" data-action="bulk-beliefs">${hIcon("upload")}Massa</button>
@@ -352,13 +382,13 @@
         </div>
       </div>
       ${filterToolbar("beliefs", extra)}
-      ${items.length ? `<div class="grid two section">${items.map(x => beliefCard(x)).join("")}</div>` : emptyState("belief", "Nenhuma crença", "Mapeie uma crença limitante e escolha a crença fortalecedora que vai substituí-la.", "Mapear crença", "add-belief")}`;
+      ${items.length ? `<div class="grid two section">${items.map(x => beliefCard(x)).join("")}</div>` : emptyState("belief", "Nenhuma crença", "Mapeie uma crença limitante e sua substituta.", "Mapear crença", "add-belief")}`;
   }
 
   function listInsights() {
     const items = filterItems(state.insights, activeFilters.insights);
     return `
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head" style="margin-top:14px">
         <div><h2>Insights</h2></div>
         <div class="title-actions">
           <button class="ghost-btn" data-action="bulk-insights">${hIcon("upload")}Massa</button>
@@ -366,27 +396,27 @@
         </div>
       </div>
       ${filterToolbar("insights")}
-      ${items.length ? `<div class="grid two section">${items.map(x => insightCard(x)).join("")}</div>` : emptyState("bulb", "Nenhum insight", "Guarde ideias, princípios e lembretes que você quer revisar.", "Criar insight", "add-insight")}`;
+      ${items.length ? `<div class="grid two section">${items.map(x => insightCard(x)).join("")}</div>` : emptyState("bulb", "Nenhum insight", "Guarde ideias e lembretes para revisitar.", "Criar insight", "add-insight")}`;
   }
 
   function listThemes() {
     const themes = unique([...state.themes, ...allItems().map(x => x.theme).filter(Boolean)]);
     return `
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head" style="margin-top:14px">
         <div><h2>Temas</h2></div>
-        <button class="primary-btn" data-action="add-theme">${hIcon("plus")}Novo tema</button>
+        <button class="primary-btn" data-action="add-theme">${hIcon("plus")}Novo</button>
       </div>
-      ${themes.length ? `<div class="grid two section">${themes.map(t => taxonomyCard(t, "theme")).join("")}</div>` : emptyState("tag", "Nenhum tema", "Crie temas para organizar seu banco por áreas da vida.", "Criar tema", "add-theme")}`;
+      ${themes.length ? `<div class="grid two section">${themes.map(t => taxonomyCard(t, "theme")).join("")}</div>` : emptyState("tag", "Nenhum tema", "Crie temas para organizar por áreas da vida.", "Criar tema", "add-theme")}`;
   }
 
   function listCategories() {
     const cats = unique([...state.categories, ...allItems().map(x => x.category).filter(Boolean)]);
     return `
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head" style="margin-top:14px">
         <div><h2>Categorias</h2></div>
-        <button class="primary-btn" data-action="add-category">${hIcon("plus")}Nova categoria</button>
+        <button class="primary-btn" data-action="add-category">${hIcon("plus")}Nova</button>
       </div>
-      ${cats.length ? `<div class="grid two section">${cats.map(t => taxonomyCard(t, "category")).join("")}</div>` : emptyState("tag", "Nenhuma categoria", "Crie categorias para filtrar e praticar com mais precisão.", "Criar categoria", "add-category")}`;
+      ${cats.length ? `<div class="grid two section">${cats.map(t => taxonomyCard(t, "category")).join("")}</div>` : emptyState("tag", "Nenhuma categoria", "Categorias ajudam a filtrar com mais precisão.", "Criar", "add-category")}`;
   }
 
   function globalSearch() {
@@ -395,42 +425,43 @@
     const beliefs = q ? filterItems(state.beliefs, { q, sort: "recent" }) : [];
     const insights = q ? filterItems(state.insights, { q, sort: "recent" }) : [];
     const board = q ? filterItems(state.board, { q, sort: "recent" }) : [];
+    const total = affs.length + beliefs.length + insights.length + board.length;
     return `
       <div class="section">
         <label class="search">
           ${hIcon("search")}
-          <input type="search" id="globalSearch" value="${esc(q)}" placeholder="Buscar em todo o app..." autofocus />
+          <input type="search" id="globalSearch" value="${esc(q)}" placeholder="Buscar em tudo..." autofocus />
         </label>
       </div>
       ${q ? `
-        <div class="card section"><strong>${affs.length + beliefs.length + insights.length + board.length}</strong> resultado(s) para “${esc(q)}”.</div>
-        <div class="grid two section">
+        <p style="margin:10px 0;color:var(--muted);font-size:.8rem;font-weight:600">${total} resultado(s)</p>
+        <div class="grid two">
           ${affs.map(x => affirmationCard(x, true)).join("")}
           ${beliefs.map(x => beliefCard(x, true)).join("")}
           ${insights.map(x => insightCard(x, true)).join("")}
           ${board.map(x => imageHighlight(x)).join("")}
-        </div>` : emptyState("search", "Busca global", "Pesquise afirmações, crenças, insights, temas, categorias, tags e imagens.", "", "")}`;
+        </div>` : emptyState("search", "Busca global", "Pesquise em afirmações, crenças, insights e imagens.", "", "")}`;
   }
 
+
+  // ─── Render: Board ───
   function renderBoard() {
     const items = filterItems(state.board, activeFilters.board);
     main.innerHTML = `
       <section class="view">
-        ${screenTitle("Visual Board", "", `
-          <button class="ghost-btn" data-action="start-slideshow">${hIcon("play")}Slideshow</button>
-          <button class="primary-btn" data-action="add-image">${hIcon("plus")}Imagem</button>
-        `)}
+        ${screenTitle("Visual Board", "")}
         ${filterToolbar("board")}
-        ${items.length ? `<div class="board-grid section">${items.map(imageCard).join("")}</div>` : emptyState("image", "Seu Visual Board está vazio", "Adicione imagens que representem objetivos, estados desejados, viagens, corpo, casa, carreira e sonhos.", "Adicionar imagem", "add-image")}
+        ${items.length ? `<div class="board-grid section">${items.map(imageCard).join("")}</div>` : emptyState("image", "Board vazio", "Adicione imagens que representem seus objetivos e sonhos.", "Adicionar imagem", "add-image")}
       </section>`;
   }
 
+  // ─── Render: Settings ───
   function renderSettings() {
     const s = state.settings;
     const ptbrVoices = getPtBrVoices();
     main.innerHTML = `
       <section class="view">
-        ${screenTitle("Ajustes", "", ``)}
+        ${screenTitle("Ajustes", "")}
         <div class="grid two">
           <section class="card">
             <h3>Identidade</h3>
@@ -442,64 +473,65 @@
           </section>
 
           <section class="card">
-            <h3>Design</h3>
+            <h3>Aparência</h3>
             <div class="form-grid">
               <div class="field"><label>Tema</label><select id="themeField">
                 ${opt("auto", "Automático", s.theme)}
-                ${opt("light", "Claro premium", s.theme)}
+                ${opt("light", "Claro", s.theme)}
                 ${opt("dark", "Escuro AMOLED", s.theme)}
               </select></div>
               <div class="field"><label>Movimento</label><select id="motionField">
-                ${opt("on", "Animações suaves", s.motion)}
+                ${opt("on", "Animações ligadas", s.motion)}
                 ${opt("off", "Reduzir movimento", s.motion)}
               </select></div>
               <div class="field"><label>Cor principal</label><div class="color-row">
                 ${["#7c3aed","#6366f1","#2563eb","#06b6d4","#10b981","#f59e0b","#ef4444","#ec4899","#111827","#000000"].map(c => `<button class="color-dot ${s.primary === c ? "active" : ""}" style="background:${c}" data-color="${c}" aria-label="Cor ${c}"></button>`).join("")}
               </div></div>
-              <div class="field"><label>Tamanho da fonte</label><input id="fontScaleField" type="range" min=".9" max="1.2" step=".02" value="${s.fontScale}"></div>
+              <div class="field"><label>Fonte: ${Math.round((s.fontScale || 1) * 100)}%</label><input id="fontScaleField" type="range" min=".88" max="1.15" step=".01" value="${s.fontScale}"></div>
             </div>
           </section>
 
           <section class="card">
-            <h3>Voz (TTS pt-BR)</h3>
-            <div class="form-grid" style="margin-top:14px">
-              <div class="field"><label>Voz brasileira disponível</label><select id="ttsVoiceField">
-                <option value="">Voz padrão do sistema</option>
-                ${ptbrVoices.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === s.tts.voiceURI ? "selected" : ""}>${esc(v.name)} — ${esc(v.lang)}</option>`).join("")}
+            <h3>Voz (TTS)</h3>
+            <div class="form-grid">
+              <div class="field"><label>Voz pt-BR</label><select id="ttsVoiceField">
+                <option value="">Padrão do sistema</option>
+                ${ptbrVoices.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === s.tts.voiceURI ? "selected" : ""}>${esc(v.name)}</option>`).join("")}
               </select></div>
-              ${ptbrVoices.length ? "" : `<div class="card"><p>Nenhuma voz pt-BR foi detectada neste navegador. Instale/ative voz em português do Brasil no sistema para melhorar a leitura.</p></div>`}
               <div class="form-row">
                 <div class="field"><label>Velocidade</label><input id="ttsRateField" type="range" min=".65" max="1.35" step=".01" value="${s.tts.rate}"></div>
                 <div class="field"><label>Tom</label><input id="ttsPitchField" type="range" min=".7" max="1.3" step=".01" value="${s.tts.pitch}"></div>
               </div>
               <div class="field"><label>Volume</label><input id="ttsVolumeField" type="range" min=".2" max="1" step=".05" value="${s.tts.volume}"></div>
-              <button class="primary-btn" data-action="test-tts">${hIcon("volume")}Testar voz</button>
+              <button class="primary-btn" data-action="test-tts">${hIcon("volume")}Testar</button>
             </div>
           </section>
 
           <section class="card">
             <h3>Dados</h3>
-            <p>Tudo fica local neste navegador. Sem login, backend ou rastreamento.</p>
+            <p>Tudo fica local. Sem login ou rastreamento.</p>
             <div class="card-actions">
-              <button class="primary-btn" data-action="export-all">${hIcon("download")}Exportar tudo</button>
+              <button class="primary-btn" data-action="export-all">${hIcon("download")}Exportar</button>
               <button class="ghost-btn" data-action="import-json">${hIcon("upload")}Importar</button>
               <input id="importFile" type="file" accept="application/json" hidden>
-              <button class="danger-btn" data-action="wipe">${hIcon("trash")}Apagar tudo</button>
+              <button class="danger-btn" data-action="wipe">${hIcon("trash")}Apagar</button>
             </div>
           </section>
         </div>
+
+        <section class="section">
+          <p style="text-align:center;color:var(--subtle);font-size:.7rem;font-weight:600">Painel Mental ${APP_VERSION}</p>
+        </section>
       </section>`;
   }
 
-  function screenTitle(title, desc, actions = "") {
+
+  // ─── Component Helpers ───
+  function screenTitle(title, desc = "", actions = "") {
     return `<header class="screen-title">
       <div><h1>${esc(title)}</h1>${desc ? `<p>${esc(desc)}</p>` : ""}</div>
       ${actions ? `<div class="title-actions">${actions}</div>` : ""}
     </header>`;
-  }
-
-  function emptyMini(icon, title, text) {
-    return `<article class="card"><h3>${hIcon(icon, "i-lg")} ${esc(title)}</h3><p>${esc(text)}</p></article>`;
   }
 
   function emptyState(icon, title, text, btnText, action) {
@@ -515,19 +547,18 @@
     return `<div class="meta">
       ${item.theme ? `<span class="pill theme">${esc(item.theme)}</span>` : ""}
       ${item.category ? `<span class="pill">${esc(item.category)}</span>` : ""}
-      ${(item.tags || []).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}
-      ${item.favorite ? `<span class="pill theme">${hIcon("star")}Favorito</span>` : ""}
+      ${(item.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}
+      ${item.favorite ? `<span class="pill theme">${hIcon("star")}</span>` : ""}
     </div>`;
   }
 
   function affirmationCard(item, compact = false) {
     return `<article class="card">
       <p class="kicker">Afirmação</p>
-      <h3>${esc(item.title || "Afirmação")}</h3>
       <div class="quote-text">${esc(item.text || "")}</div>
       ${meta(item)}
       <div class="card-actions">
-        <button class="primary-btn" data-speak-affirmation="${item.id}">${hIcon("volume")}Ouvir</button>
+        <button class="primary-btn" data-speak-affirmation="${item.id}">${hIcon("volume")}</button>
         ${compact ? "" : `
           <button class="ghost-btn" data-fav="affirmations:${item.id}">${hIcon("star")}</button>
           <button class="ghost-btn" data-edit="affirmation:${item.id}">${hIcon("edit")}</button>
@@ -541,15 +572,14 @@
     const intensity = Math.max(0, Math.min(10, Number(item.intensity || 0))) * 10;
     return `<article class="card">
       <p class="kicker">Crença · ${esc(labelBeliefType(item.type))}</p>
-      <h3>${esc(item.title || item.current || "Crença")}</h3>
       <div class="belief-pair">
-        <div class="belief-line"><b>Atual</b>${esc(item.current || "Não informado")}</div>
-        <div class="belief-line"><b>Nova escolha</b>${esc(item.newBelief || "Não informado")}</div>
+        <div class="belief-line"><b>Atual</b>${esc(item.current || "—")}</div>
+        <div class="belief-line"><b>Nova</b>${esc(item.newBelief || "—")}</div>
       </div>
-      <div class="intensity" title="Intensidade"><span style="width:${intensity}%"></span></div>
+      <div class="intensity"><span style="width:${intensity}%"></span></div>
       ${meta(item)}
       <div class="card-actions">
-        <button class="primary-btn" data-speak-belief="${item.id}">${hIcon("volume")}Ouvir</button>
+        <button class="primary-btn" data-speak-belief="${item.id}">${hIcon("volume")}</button>
         ${compact ? "" : `
           <button class="ghost-btn" data-fav="beliefs:${item.id}">${hIcon("star")}</button>
           <button class="ghost-btn" data-edit="belief:${item.id}">${hIcon("edit")}</button>
@@ -562,11 +592,11 @@
   function insightCard(item, compact = false) {
     return `<article class="card">
       <p class="kicker">Insight</p>
-      <h3>${esc(item.title || "Insight")}</h3>
-      <p>${esc(item.text || "")}</p>
+      <h3>${esc(item.title || "")}</h3>
+      <p>${esc((item.text || "").slice(0, 120))}${(item.text || "").length > 120 ? "..." : ""}</p>
       ${meta(item)}
       <div class="card-actions">
-        <button class="primary-btn" data-speak-insight="${item.id}">${hIcon("volume")}Ouvir</button>
+        <button class="primary-btn" data-speak-insight="${item.id}">${hIcon("volume")}</button>
         ${compact ? "" : `
           <button class="ghost-btn" data-fav="insights:${item.id}">${hIcon("star")}</button>
           <button class="ghost-btn" data-edit="insight:${item.id}">${hIcon("edit")}</button>
@@ -580,12 +610,10 @@
     return `<article class="card board-card">
       <img class="board-img" src="${item.image}" alt="${esc(item.title || "Imagem")}" loading="lazy">
       <div class="board-body">
-        <p class="kicker">${esc(item.theme || item.category || "Visual Board")}</p>
-        <h3>${esc(item.title || "Imagem")}</h3>
-        <p>${esc(item.description || "")}</p>
+        <h3>${esc(item.title || "")}</h3>
         ${meta(item)}
         <div class="card-actions">
-          <button class="primary-btn" data-view-image="${item.id}">${hIcon("image")}Abrir</button>
+          <button class="primary-btn" data-view-image="${item.id}">${hIcon("image")}</button>
           <button class="ghost-btn" data-fav="board:${item.id}">${hIcon("star")}</button>
           <button class="ghost-btn" data-edit="image:${item.id}">${hIcon("edit")}</button>
           <button class="danger-btn" data-del="board:${item.id}">${hIcon("trash")}</button>
@@ -596,41 +624,39 @@
 
   function imageHighlight(item) {
     return `<article class="card board-card">
-      <img class="board-img" src="${item.image}" alt="${esc(item.title || "Imagem")}" loading="lazy">
-      <div class="board-body"><h3>${esc(item.title || "Imagem do dia")}</h3><p>${esc(item.description || "")}</p></div>
+      <img class="board-img" src="${item.image}" alt="${esc(item.title || "")}" loading="lazy">
+      <div class="board-body"><h3>${esc(item.title || "Visual")}</h3></div>
     </article>`;
   }
 
   function taxonomyCard(name, type) {
-    const counts = {
-      aff: state.affirmations.filter(x => x[type] === name).length,
-      bel: state.beliefs.filter(x => x[type] === name).length,
-      ins: state.insights.filter(x => x[type] === name).length,
-      img: state.board.filter(x => x[type] === name).length,
-    };
+    const counts = state.affirmations.filter(x => x[type] === name).length
+      + state.beliefs.filter(x => x[type] === name).length
+      + state.insights.filter(x => x[type] === name).length
+      + state.board.filter(x => x[type] === name).length;
     return `<article class="card">
       <p class="kicker">${type === "theme" ? "Tema" : "Categoria"}</p>
       <h3>${esc(name)}</h3>
-      <p>${counts.aff} afirmação(ões) · ${counts.bel} crença(s) · ${counts.ins} insight(s) · ${counts.img} imagem(ns)</p>
+      <p>${counts} item(ns)</p>
       <div class="card-actions">
-        <button class="ghost-btn" data-tax-filter="${type}:${esc(name)}">${hIcon("search")}Filtrar</button>
-        <button class="danger-btn" data-tax-delete="${type}:${esc(name)}">${hIcon("trash")}Excluir</button>
+        <button class="ghost-btn" data-tax-filter="${type}:${esc(name)}">${hIcon("search")}</button>
+        <button class="danger-btn" data-tax-delete="${type}:${esc(name)}">${hIcon("trash")}</button>
       </div>
     </article>`;
   }
 
   function labelBeliefType(t) {
-    return ({ limitante: "limitante", transicao: "em transição", fortalecedora: "fortalecedora" })[t] || "em revisão";
+    return ({ limitante: "limitante", transicao: "transição", fortalecedora: "fortalecedora" })[t] || "revisão";
   }
 
-  function allItems() {
-    return [...state.affirmations, ...state.beliefs, ...state.insights, ...state.board];
-  }
+  function allItems() { return [...state.affirmations, ...state.beliefs, ...state.insights, ...state.board]; }
 
   function unique(values) {
     return [...new Set(values.map(x => String(x || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   }
 
+
+  // ─── Filtering & Sorting ───
   function filterItems(items, f = {}) {
     let out = [...items];
     const q = String(f.q || "").toLowerCase().trim();
@@ -654,12 +680,14 @@
     return out;
   }
 
+  // ─── Sheet / Modal ───
   function openSheet(title, kicker, html) {
     sheetTitle.textContent = title;
     sheetKicker.textContent = kicker;
     sheetBody.innerHTML = html;
     sheetBackdrop.hidden = false;
-    setTimeout(() => sheetBody.querySelector("input, textarea, select, button")?.focus(), 60);
+    haptic("medium");
+    setTimeout(() => sheetBody.querySelector("input, textarea, select, button")?.focus(), 80);
   }
 
   function closeSheet() {
@@ -667,6 +695,7 @@
     sheetBody.innerHTML = "";
   }
 
+  // ─── Form Helpers ───
   function opt(value, label, selected) {
     return `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(label)}</option>`;
   }
@@ -681,30 +710,31 @@
       ${field("theme", "Tema", item.theme || "")}
       ${field("category", "Categoria", item.category || "")}
     </div>
-    ${field("tags", "Tags separadas por vírgula", (item.tags || []).join(", "))}`;
+    ${field("tags", "Tags (vírgula)", (item.tags || []).join(", "))}`;
   }
 
+  // ─── Form Sheets ───
   function affirmationForm(item = null) {
     openSheet(item ? "Editar afirmação" : "Nova afirmação", "Afirmações", `
       <form class="form-grid" id="affirmationForm">
         <input type="hidden" name="id" value="${esc(item?.id || "")}">
-        ${field("title", "Título", item?.title || "")}
+        ${field("title", "Título (opcional)", item?.title || "")}
         ${textarea("text", "Texto da afirmação", item?.text || "")}
         ${taxFields(item || {})}
         <label class="chip"><input type="checkbox" name="favorite" ${item?.favorite ? "checked" : ""}> Favorito</label>
-        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar afirmação</button>
+        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar</button>
       </form>`);
   }
 
   function bulkAffirmationsForm() {
-    openSheet("Inclusão em massa", "Afirmações", `
+    openSheet("Importar em massa", "Afirmações", `
       <form class="form-grid" id="bulkAffirmationsForm">
-        <div class="field"><label>Cole uma afirmação por linha</label><textarea name="bulk" style="min-height:240px" placeholder="Eu ajo com calma e firmeza.&#10;Minha mente trabalha a meu favor."></textarea></div>
-        <div class="form-row">${field("theme", "Tema para todas", "")}${field("category", "Categoria para todas", "")}</div>
-        ${field("tags", "Tags para todas", "")}
+        <div class="field"><label>Uma afirmação por linha</label><textarea name="bulk" style="min-height:180px" placeholder="Eu ajo com calma e firmeza.&#10;Minha mente trabalha a meu favor."></textarea></div>
+        <div class="form-row">${field("theme", "Tema", "")}${field("category", "Categoria", "")}</div>
+        ${field("tags", "Tags", "")}
         <div class="field"><label>Separação</label><select name="mode">
-          <option value="lines">Uma afirmação por linha</option>
-          <option value="blocks">Blocos separados por linha em branco</option>
+          <option value="lines">Uma por linha</option>
+          <option value="blocks">Blocos (linha em branco)</option>
           <option value="semicolon">Ponto e vírgula</option>
         </select></div>
         <button class="primary-btn" type="submit">${hIcon("upload")}Importar</button>
@@ -722,26 +752,26 @@
           ${opt("fortalecedora", "Fortalecedora", item?.type || "transicao")}
         </select></div>
         ${textarea("current", "Crença atual", item?.current || "")}
-        ${textarea("newBelief", "Nova crença escolhida", item?.newBelief || "")}
+        ${textarea("newBelief", "Nova crença", item?.newBelief || "")}
         ${textarea("trigger", "Gatilho / situação", item?.trigger || "")}
-        ${textarea("root", "Crença raiz / interpretação profunda", item?.root || "")}
-        ${textarea("evidenceOld", "Evidências contra a crença antiga", item?.evidenceOld || "")}
-        ${textarea("evidenceNew", "Evidências da nova crença", item?.evidenceNew || "")}
+        ${textarea("root", "Crença raiz", item?.root || "")}
+        ${textarea("evidenceOld", "Evidências contra a antiga", item?.evidenceOld || "")}
+        ${textarea("evidenceNew", "Evidências da nova", item?.evidenceNew || "")}
         ${textarea("script", "Script de instalação", item?.script || "")}
-        <div class="field"><label>Intensidade percebida: <span id="intLabel">${item?.intensity || 5}</span>/10</label><input name="intensity" id="intensityInput" type="range" min="0" max="10" step="1" value="${item?.intensity || 5}"></div>
+        <div class="field"><label>Intensidade: <span id="intLabel">${item?.intensity || 5}</span>/10</label><input name="intensity" id="intensityInput" type="range" min="0" max="10" step="1" value="${item?.intensity || 5}"></div>
         ${taxFields(item || {})}
         <label class="chip"><input type="checkbox" name="favorite" ${item?.favorite ? "checked" : ""}> Favorito</label>
-        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar crença</button>
+        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar</button>
       </form>`);
   }
 
   function bulkBeliefsForm() {
     openSheet("Crenças em massa", "Importação", `
       <form class="form-grid" id="bulkBeliefsForm">
-        <div class="field"><label>Formato: crença antiga => nova crença</label><textarea name="bulk" style="min-height:240px" placeholder="Eu sempre procrastino => Eu começo pequeno e volto rápido ao eixo&#10;Eu não consigo ganhar dinheiro => Eu aprendo a criar valor e receber melhor"></textarea></div>
-        <div class="form-row">${field("theme", "Tema para todas", "")}${field("category", "Categoria para todas", "")}</div>
-        ${field("tags", "Tags para todas", "")}
-        <button class="primary-btn" type="submit">${hIcon("upload")}Importar crenças</button>
+        <div class="field"><label>Formato: antiga => nova</label><textarea name="bulk" style="min-height:180px" placeholder="Eu sempre procrastino => Eu começo pequeno&#10;Não consigo => Eu aprendo e evoluo"></textarea></div>
+        <div class="form-row">${field("theme", "Tema", "")}${field("category", "Categoria", "")}</div>
+        ${field("tags", "Tags", "")}
+        <button class="primary-btn" type="submit">${hIcon("upload")}Importar</button>
       </form>`);
   }
 
@@ -753,18 +783,18 @@
         ${textarea("text", "Texto do insight", item?.text || "")}
         ${taxFields(item || {})}
         <label class="chip"><input type="checkbox" name="favorite" ${item?.favorite ? "checked" : ""}> Favorito</label>
-        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar insight</button>
+        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar</button>
       </form>`);
   }
 
   function bulkInsightsForm() {
     openSheet("Insights em massa", "Importação", `
       <form class="form-grid" id="bulkInsightsForm">
-        <div class="field"><label>Um insight por linha ou bloco</label><textarea name="bulk" style="min-height:240px" placeholder="Disciplina começa quando a ação é pequena o bastante para ser feita hoje.&#10;&#10;A mente acredita mais em evidência repetida do que em promessa."></textarea></div>
-        <div class="form-row">${field("theme", "Tema para todos", "")}${field("category", "Categoria para todos", "")}</div>
-        ${field("tags", "Tags para todos", "")}
-        <div class="field"><label>Separação</label><select name="mode"><option value="blocks">Blocos por linha em branco</option><option value="lines">Uma linha por insight</option></select></div>
-        <button class="primary-btn" type="submit">${hIcon("upload")}Importar insights</button>
+        <div class="field"><label>Um por linha ou bloco</label><textarea name="bulk" style="min-height:180px" placeholder="Disciplina começa quando a ação é pequena.&#10;&#10;A mente acredita em repetição, não promessa."></textarea></div>
+        <div class="form-row">${field("theme", "Tema", "")}${field("category", "Categoria", "")}</div>
+        ${field("tags", "Tags", "")}
+        <div class="field"><label>Separação</label><select name="mode"><option value="blocks">Blocos</option><option value="lines">Linhas</option></select></div>
+        <button class="primary-btn" type="submit">${hIcon("upload")}Importar</button>
       </form>`);
   }
 
@@ -775,10 +805,10 @@
         ${field("title", "Título", item?.title || "")}
         ${textarea("description", "Descrição", item?.description || "")}
         ${taxFields(item || {})}
-        <div class="field"><label>Imagem ${item ? "(opcional para trocar)" : ""}</label><input name="image" type="file" accept="image/*" ${item ? "" : "required"}></div>
-        ${item?.image ? `<img class="board-img" src="${item.image}" alt="Imagem atual">` : ""}
+        <div class="field"><label>Imagem</label><input name="image" type="file" accept="image/*" ${item ? "" : "required"}></div>
+        ${item?.image ? `<img class="board-img" src="${item.image}" alt="Atual" style="max-height:140px;width:auto;margin:0 auto">` : ""}
         <label class="chip"><input type="checkbox" name="favorite" ${item?.favorite ? "checked" : ""}> Favorito</label>
-        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar imagem</button>
+        <button class="primary-btn" type="submit">${hIcon("plus")}Salvar</button>
       </form>`);
   }
 
@@ -790,9 +820,9 @@
       </form>`);
   }
 
-  function parseTags(v) {
-    return String(v || "").split(",").map(t => t.trim()).filter(Boolean);
-  }
+
+  // ─── Data Helpers ───
+  function parseTags(v) { return String(v || "").split(",").map(t => t.trim()).filter(Boolean); }
 
   function addTax(item) {
     if (item.theme && !state.themes.includes(item.theme)) state.themes.push(item.theme);
@@ -813,7 +843,7 @@
     else affirmationForm();
   }
 
-  async function compressImage(file, maxW = 1600, quality = .82) {
+  async function compressImage(file, maxW = 1400, quality = .8) {
     const url = await new Promise((res, rej) => {
       const r = new FileReader();
       r.onload = () => res(r.result);
@@ -834,6 +864,7 @@
     return canvas.toDataURL("image/jpeg", quality);
   }
 
+  // ─── TTS Engine ───
   function getPtBrVoices() {
     if (!("speechSynthesis" in window)) return [];
     return voices.filter(v => String(v.lang || "").toLowerCase() === "pt-br");
@@ -857,11 +888,11 @@
   function startQueue(items) {
     if (!("speechSynthesis" in window)) return toast("TTS indisponível neste navegador.");
     const clean = items.map(x => ({ ...x, text: String(x.text || "").trim() })).filter(x => x.text);
-    if (!clean.length) return toast("Não há texto para ler.");
+    if (!clean.length) return toast("Nenhum texto para ler.");
     speechSynthesis.cancel();
     queue = clean;
     queueIndex = 0;
-    playerState = { playing: true, paused: false, title: clean[0].title || "Leitura", subtitle: clean[0].subtitle || `${clean.length} item(ns)` };
+    playerState = { playing: true, paused: false, title: clean[0].title || "Leitura", subtitle: `${clean.length} item(ns)` };
     renderMiniPlayer();
     speakCurrent();
   }
@@ -871,16 +902,8 @@
     const item = queue[queueIndex];
     const utter = new SpeechSynthesisUtterance(item.text);
     const voice = chosenVoice();
-    if (voice) {
-      utter.voice = voice;
-      utter.lang = "pt-BR";
-    } else {
-      utter.lang = "pt-BR";
-      if (!state._warnedVoice) {
-        toast("Nenhuma voz pt-BR detectada; usando voz padrão do sistema.");
-        state._warnedVoice = true;
-      }
-    }
+    if (voice) { utter.voice = voice; utter.lang = "pt-BR"; }
+    else { utter.lang = "pt-BR"; }
     utter.rate = Number(state.settings.tts.rate || 1);
     utter.pitch = Number(state.settings.tts.pitch || 1);
     utter.volume = Number(state.settings.tts.volume || 1);
@@ -891,62 +914,27 @@
       playerState.subtitle = `${queueIndex + 1} de ${queue.length}`;
       renderMiniPlayer();
     };
-    utter.onend = () => {
-      queueIndex += 1;
-      if (queueIndex < queue.length) speakCurrent();
-      else stopTTS(true);
-    };
-    utter.onerror = () => {
-      queueIndex += 1;
-      if (queueIndex < queue.length) speakCurrent();
-      else stopTTS(true);
-    };
+    utter.onend = () => { queueIndex += 1; queueIndex < queue.length ? speakCurrent() : stopTTS(true); };
+    utter.onerror = () => { queueIndex += 1; queueIndex < queue.length ? speakCurrent() : stopTTS(true); };
     currentUtterance = utter;
     speechSynthesis.speak(utter);
   }
 
-  function pauseTTS() {
-    if (!("speechSynthesis" in window)) return;
-    speechSynthesis.pause();
-    playerState.paused = true;
-    renderMiniPlayer();
-  }
-
-  function resumeTTS() {
-    if (!("speechSynthesis" in window)) return;
-    speechSynthesis.resume();
-    playerState.paused = false;
-    renderMiniPlayer();
-  }
+  function pauseTTS() { if ("speechSynthesis" in window) { speechSynthesis.pause(); playerState.paused = true; renderMiniPlayer(); } }
+  function resumeTTS() { if ("speechSynthesis" in window) { speechSynthesis.resume(); playerState.paused = false; renderMiniPlayer(); } }
 
   function stopTTS(done = false) {
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     playerState = { playing: false, paused: false, title: "", subtitle: done ? "Concluído" : "" };
-    queue = [];
-    queueIndex = 0;
-    currentUtterance = null;
+    queue = []; queueIndex = 0; currentUtterance = null;
     renderMiniPlayer();
   }
 
-  function nextTTS() {
-    if (!queue.length) return;
-    speechSynthesis.cancel();
-    queueIndex = Math.min(queue.length - 1, queueIndex + 1);
-    speakCurrent();
-  }
-
-  function prevTTS() {
-    if (!queue.length) return;
-    speechSynthesis.cancel();
-    queueIndex = Math.max(0, queueIndex - 1);
-    speakCurrent();
-  }
+  function nextTTS() { if (!queue.length) return; speechSynthesis.cancel(); queueIndex = Math.min(queue.length - 1, queueIndex + 1); speakCurrent(); }
+  function prevTTS() { if (!queue.length) return; speechSynthesis.cancel(); queueIndex = Math.max(0, queueIndex - 1); speakCurrent(); }
 
   function renderMiniPlayer() {
-    if (!playerState.playing && !queue.length) {
-      miniPlayer.hidden = true;
-      return;
-    }
+    if (!playerState.playing && !queue.length) { miniPlayer.hidden = true; return; }
     const pct = queue.length ? ((queueIndex + 1) / queue.length) * 100 : 0;
     miniPlayer.hidden = false;
     miniPlayer.innerHTML = `
@@ -965,10 +953,13 @@
       </div>`;
   }
 
+
+  // ─── Practice Sessions ───
   function logPractice(type = "manual") {
     state.practiceLog.unshift({ id: id(), type, date: todayIso(), at: nowIso() });
     save();
-    toast("Prática registrada.");
+    haptic("success");
+    toast("Prática registrada!");
     render();
   }
 
@@ -977,7 +968,7 @@
       ...state.affirmations.slice(0, 3).map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Prática rápida" })),
       ...state.insights.slice(0, 1).map(x => ({ text: `${x.title || ""}. ${x.text || ""}`, title: x.title || "Insight", subtitle: "Prática rápida" }))
     ];
-    if (!items.length) return toast("Adicione afirmações ou insights para iniciar.");
+    if (!items.length) return toast("Adicione conteúdo para iniciar.");
     logPractice("rapida");
     startQueue(items);
   }
@@ -987,31 +978,29 @@
     const affs = state.affirmations.slice(0, 5);
     const items = [];
     if (belief) items.push({
-      title: "Crença em revisão",
-      subtitle: "Sessão profunda",
-      text: `Crença atual: ${belief.current || ""}. Nova crença escolhida: ${belief.newBelief || ""}. Script de instalação: ${belief.script || ""}.`
+      title: "Crença em revisão", subtitle: "Sessão profunda",
+      text: `Crença atual: ${belief.current || ""}. Nova crença: ${belief.newBelief || ""}. ${belief.script || ""}`
     });
     affs.forEach(x => items.push({ text: x.text, title: x.title || "Afirmação", subtitle: "Sessão profunda" }));
-    if (!items.length) return toast("Adicione crenças ou afirmações para iniciar.");
+    if (!items.length) return toast("Adicione crenças ou afirmações.");
     logPractice("profunda");
     startQueue(items);
   }
 
   function startSlideshow() {
-    if (!state.board.length) return toast("Adicione imagens ao Visual Board.");
+    if (!state.board.length) return toast("Adicione imagens ao board.");
     slideshowIndex = 0;
     showSlide();
   }
 
   function showSlide() {
     const item = state.board[slideshowIndex];
-    openSheet("Slideshow", `${slideshowIndex + 1} de ${state.board.length}`, `
+    openSheet("Slideshow", `${slideshowIndex + 1}/${state.board.length}`, `
       <div class="slideshow">
-        <img src="${item.image}" alt="${esc(item.title || "Imagem")}">
+        <img src="${item.image}" alt="${esc(item.title || "")}">
         <div>
-          <h3>${esc(item.title || "Imagem")}</h3>
+          <h3>${esc(item.title || "")}</h3>
           <p>${esc(item.description || "")}</p>
-          ${meta(item)}
         </div>
         <div class="card-actions">
           <button class="ghost-btn" id="slidePrev">${hIcon("prev")}Anterior</button>
@@ -1022,13 +1011,16 @@
     $("#slideNext").onclick = () => { slideshowIndex = (slideshowIndex + 1) % state.board.length; showSlide(); };
   }
 
+  // ─── Import / Export ───
   function exportAll() {
     const blob = new Blob([JSON.stringify({ exportedAt: nowIso(), version: APP_VERSION, state }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `backup-painel-mental-v4-${todayIso()}.json`;
+    a.download = `painel-mental-backup-${todayIso()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+    haptic("success");
+    toast("Backup exportado!");
   }
 
   function importJson(file) {
@@ -1037,18 +1029,11 @@
       try {
         const parsed = JSON.parse(reader.result);
         const incoming = parsed.state || parsed;
-        const mode = confirm("OK = mesclar com dados atuais. Cancelar = substituir tudo.");
-        if (mode) {
-          state = mergeImport(state, incoming);
-        } else {
-          state = deepMerge(clone(DEFAULT_STATE), incoming);
-        }
-        save();
-        toast("Importação concluída.");
-        render();
-      } catch {
-        toast("Arquivo JSON inválido.");
-      }
+        const mode = confirm("OK = mesclar com dados atuais.\nCancelar = substituir tudo.");
+        if (mode) { state = mergeImport(state, incoming); }
+        else { state = deepMerge(clone(DEFAULT_STATE), incoming); }
+        save(); toast("Importação concluída!"); render();
+      } catch { toast("Arquivo JSON inválido."); }
     };
     reader.readAsText(file);
   }
@@ -1065,33 +1050,35 @@
     return merged;
   }
 
+
+  // ─── Event Binding ───
   function bind() {
+    // Navigation
     $("#bottomNav").addEventListener("click", e => {
       const b = e.target.closest("[data-route]");
       if (b) setRoute(b.dataset.route);
     });
+
+    // FAB
     $("#fab").addEventListener("click", () => {
+      haptic("medium");
       if (route === "board") imageForm();
       else if (route === "library") quickAdd();
       else if (route === "practice") startQuickSession();
       else affirmationForm();
     });
-    $("#closeSheet").addEventListener("click", closeSheet);
-    sheetBackdrop.addEventListener("click", e => {
-      if (e.target === sheetBackdrop) closeSheet();
-    });
 
+    // Sheet
+    $("#closeSheet").addEventListener("click", () => { haptic("light"); closeSheet(); });
+    sheetBackdrop.addEventListener("click", e => { if (e.target === sheetBackdrop) closeSheet(); });
+
+    // Global click delegation
     document.addEventListener("click", e => {
       const routeJump = e.target.closest("[data-route-jump]");
       if (routeJump) return setRoute(routeJump.dataset.routeJump);
 
       const tab = e.target.closest("[data-library-tab]");
-      if (tab) {
-        state.ui.libraryTab = tab.dataset.libraryTab;
-        save();
-        renderLibrary();
-        return;
-      }
+      if (tab) { state.ui.libraryTab = tab.dataset.libraryTab; save(); haptic("light"); renderLibrary(); return; }
 
       const action = e.target.closest("[data-action]")?.dataset.action;
       if (action) {
@@ -1108,26 +1095,25 @@
           "add-category": () => taxonomyForm("category"),
           "start-quick": startQuickSession,
           "start-deep": startDeepSession,
-          "speak-filtered-affirmations": () => startQueue(filterItems(state.affirmations, activeFilters.affirmations).map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Afirmações filtradas" }))),
-          "speak-beliefs": () => startQueue(filterItems(state.beliefs, activeFilters.beliefs).map(x => ({ text: `Crença atual: ${x.current || ""}. Nova crença: ${x.newBelief || ""}. ${x.script || ""}`, title: x.title || "Crença", subtitle: "Crenças filtradas" }))),
+          "speak-filtered-affirmations": () => startQueue(filterItems(state.affirmations, activeFilters.affirmations).map(x => ({ text: x.text, title: x.title || "Afirmação", subtitle: "Áudio" }))),
+          "speak-beliefs": () => startQueue(filterItems(state.beliefs, activeFilters.beliefs).map(x => ({ text: `Crença atual: ${x.current || ""}. Nova: ${x.newBelief || ""}. ${x.script || ""}`, title: x.title || "Crença", subtitle: "Crenças" }))),
           "start-slideshow": startSlideshow,
-          "night-session": () => { state.settings.theme = "dark"; state.settings.tts.rate = .82; save(); startDeepSession(); },
+          "night-session": () => { state.settings.theme = "dark"; state.settings.tts.rate = .8; save(); startDeepSession(); },
           "log-practice": () => logPractice("manual"),
           "speak-today": () => {
             const x = randomOf(state.affirmations) || randomOf(state.beliefs) || randomOf(state.insights);
             if (!x) return toast("Adicione conteúdo para ouvir.");
-            speakText(x.text || `${x.current || ""}. ${x.newBelief || ""}` || x.title, x.title || "Destaque");
+            speakText(x.text || `${x.current || ""}. ${x.newBelief || ""}`, x.title || "Destaque");
           },
-          "test-tts": () => speakText("Esta é uma leitura de teste em português do Brasil.", "Teste de voz"),
+          "test-tts": () => speakText("Esta é uma leitura de teste em português do Brasil.", "Teste"),
           "export-all": exportAll,
           "import-json": () => $("#importFile")?.click(),
           "wipe": () => {
-            if (confirm("Apagar todos os dados locais? Esta ação não pode ser desfeita.")) {
+            if (confirm("Apagar todos os dados? Ação irreversível.")) {
               localStorage.removeItem(KEY);
               state = clone(DEFAULT_STATE);
-              stopTTS();
-              save();
-              render();
+              stopTTS(); save(); render();
+              haptic("heavy");
               toast("Dados apagados.");
             }
           }
@@ -1135,6 +1121,7 @@
         map[action]?.();
       }
 
+      // Player controls
       const player = e.target.closest("[data-player]")?.dataset.player;
       if (player === "pause") pauseTTS();
       if (player === "resume") resumeTTS();
@@ -1142,30 +1129,26 @@
       if (player === "next") nextTTS();
       if (player === "prev") prevTTS();
 
+      // Speak items
       const speakAff = e.target.closest("[data-speak-affirmation]")?.dataset.speakAffirmation;
-      if (speakAff) {
-        const x = state.affirmations.find(i => i.id === speakAff);
-        if (x) speakText(x.text, x.title || "Afirmação");
-      }
-      const speakBelief = e.target.closest("[data-speak-belief]")?.dataset.speakBelief;
-      if (speakBelief) {
-        const x = state.beliefs.find(i => i.id === speakBelief);
-        if (x) speakText(`Crença atual: ${x.current || ""}. Nova crença escolhida: ${x.newBelief || ""}. ${x.script || ""}`, x.title || "Crença");
-      }
-      const speakInsight = e.target.closest("[data-speak-insight]")?.dataset.speakInsight;
-      if (speakInsight) {
-        const x = state.insights.find(i => i.id === speakInsight);
-        if (x) speakText(`${x.title || ""}. ${x.text || ""}`, x.title || "Insight");
-      }
+      if (speakAff) { const x = state.affirmations.find(i => i.id === speakAff); if (x) speakText(x.text, x.title || "Afirmação"); }
 
+      const speakBelief = e.target.closest("[data-speak-belief]")?.dataset.speakBelief;
+      if (speakBelief) { const x = state.beliefs.find(i => i.id === speakBelief); if (x) speakText(`Crença atual: ${x.current || ""}. Nova: ${x.newBelief || ""}. ${x.script || ""}`, x.title || "Crença"); }
+
+      const speakInsight = e.target.closest("[data-speak-insight]")?.dataset.speakInsight;
+      if (speakInsight) { const x = state.insights.find(i => i.id === speakInsight); if (x) speakText(`${x.title || ""}. ${x.text || ""}`, x.title || "Insight"); }
+
+      // Favorite toggle
       const fav = e.target.closest("[data-fav]")?.dataset.fav;
       if (fav) {
         const [arr, itemId] = fav.split(":");
         const item = state[arr]?.find(x => x.id === itemId);
-        if (item) item.favorite = !item.favorite;
+        if (item) { item.favorite = !item.favorite; haptic("light"); }
         save(); render();
       }
 
+      // Edit
       const edit = e.target.closest("[data-edit]")?.dataset.edit;
       if (edit) {
         const [type, itemId] = edit.split(":");
@@ -1175,33 +1158,28 @@
         if (type === "image") imageForm(state.board.find(x => x.id === itemId));
       }
 
+      // Delete
       const del = e.target.closest("[data-del]")?.dataset.del;
       if (del) {
         const [arr, itemId] = del.split(":");
         if (confirm("Excluir este item?")) {
           state[arr] = state[arr].filter(x => x.id !== itemId);
-          save(); render(); toast("Item excluído.");
+          haptic("medium"); save(); render(); toast("Excluído.");
         }
       }
 
+      // View image
       const viewImg = e.target.closest("[data-view-image]")?.dataset.viewImage;
-      if (viewImg) {
-        const idx = state.board.findIndex(x => x.id === viewImg);
-        if (idx >= 0) { slideshowIndex = idx; showSlide(); }
-      }
+      if (viewImg) { const idx = state.board.findIndex(x => x.id === viewImg); if (idx >= 0) { slideshowIndex = idx; showSlide(); } }
 
+      // Taxonomy
       const taxFilter = e.target.closest("[data-tax-filter]")?.dataset.taxFilter;
-      if (taxFilter) {
-        const [type, name] = taxFilter.split(":");
-        activeFilters.affirmations[type] = name;
-        state.ui.libraryTab = "affirmations";
-        save(); renderLibrary();
-      }
+      if (taxFilter) { const [type, name] = taxFilter.split(":"); activeFilters.affirmations[type] = name; state.ui.libraryTab = "affirmations"; save(); renderLibrary(); }
 
       const taxDelete = e.target.closest("[data-tax-delete]")?.dataset.taxDelete;
       if (taxDelete) {
         const [type, name] = taxDelete.split(":");
-        if (confirm(`Excluir ${type === "theme" ? "tema" : "categoria"}? Os itens não serão apagados.`)) {
+        if (confirm(`Excluir ${type === "theme" ? "tema" : "categoria"}?`)) {
           if (type === "theme") state.themes = state.themes.filter(x => x !== name);
           if (type === "category") state.categories = state.categories.filter(x => x !== name);
           allItems().forEach(x => { if (x[type] === name) x[type] = ""; });
@@ -1209,30 +1187,21 @@
         }
       }
 
+      // Color picker
       const color = e.target.closest("[data-color]")?.dataset.color;
-      if (color) { state.settings.primary = color; save(); render(); }
+      if (color) { state.settings.primary = color; haptic("light"); save(); render(); }
     });
 
+    // Input events
     document.addEventListener("input", e => {
       const q = e.target.closest("[data-filter-q]");
-      if (q) {
-        activeFilters[q.dataset.filterQ].q = q.value;
-        render();
-      }
-      if (e.target.id === "globalSearch") {
-        activeFilters.global = e.target.value;
-        renderLibrary();
-      }
+      if (q) { activeFilters[q.dataset.filterQ].q = q.value; render(); }
+      if (e.target.id === "globalSearch") { activeFilters.global = e.target.value; renderLibrary(); }
       if (e.target.id === "intensityInput") $("#intLabel").textContent = e.target.value;
 
       const settingIds = {
-        appNameField: ["appName"],
-        subtitleField: ["subtitle"],
-        openingField: ["opening"],
-        fontScaleField: ["fontScale"],
-        ttsRateField: ["tts", "rate"],
-        ttsPitchField: ["tts", "pitch"],
-        ttsVolumeField: ["tts", "volume"]
+        appNameField: ["appName"], subtitleField: ["subtitle"], openingField: ["opening"], fontScaleField: ["fontScale"],
+        ttsRateField: ["tts", "rate"], ttsPitchField: ["tts", "pitch"], ttsVolumeField: ["tts", "volume"]
       };
       const path = settingIds[e.target.id];
       if (path) {
@@ -1242,22 +1211,28 @@
       }
     });
 
+    // Change events
     document.addEventListener("change", e => {
       const select = e.target.closest("[data-filter-select]");
-      if (select) {
-        const [kind, field] = select.dataset.filterSelect.split(":");
-        activeFilters[kind][field] = select.value;
-        render();
-      }
+      if (select) { const [kind, f] = select.dataset.filterSelect.split(":"); activeFilters[kind][f] = select.value; render(); }
       if (e.target.id === "themeField") { state.settings.theme = e.target.value; save(); render(); }
       if (e.target.id === "motionField") { state.settings.motion = e.target.value; save(); render(); }
       if (e.target.id === "ttsVoiceField") { state.settings.tts.voiceURI = e.target.value; save(); }
-      if (e.target.id === "importFile" && e.target.files?.[0]) {
-        importJson(e.target.files[0]);
-        e.target.value = "";
+      if (e.target.id === "importFile" && e.target.files?.[0]) { importJson(e.target.files[0]); e.target.value = ""; }
+    });
+
+    // Filter favorite toggle
+    document.addEventListener("click", e => {
+      const favFilter = e.target.closest("[data-filter-fav]");
+      if (favFilter) {
+        const kind = favFilter.dataset.filterFav;
+        activeFilters[kind].favorite = !activeFilters[kind].favorite;
+        haptic("light");
+        render();
       }
     });
 
+    // Form submissions
     document.addEventListener("submit", async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1272,17 +1247,17 @@
         if (!item.text) return toast("Informe o texto.");
         addTax(item);
         state.affirmations = existing ? state.affirmations.map(x => x.id === item.id ? item : x) : [item, ...state.affirmations];
-        save(); closeSheet(); toast("Afirmação salva."); setRoute("library");
+        save(); closeSheet(); haptic("success"); toast("Afirmação salva!"); setRoute("library");
       }
 
       if (e.target.id === "bulkAffirmationsForm") {
         const chunks = splitBulk(fd.get("bulk"), fd.get("mode"));
         const theme = fd.get("theme").trim(), category = fd.get("category").trim(), tags = parseTags(fd.get("tags"));
         const now = nowIso();
-        const items = chunks.map(text => ({ id: id(), title: text.slice(0, 54), text, theme, category, tags, favorite: false, createdAt: now, updatedAt: now }));
+        const items = chunks.map(text => ({ id: id(), title: text.slice(0, 50), text, theme, category, tags, favorite: false, createdAt: now, updatedAt: now }));
         items.forEach(addTax);
         state.affirmations = [...items, ...state.affirmations];
-        save(); closeSheet(); toast(`${items.length} afirmação(ões) importada(s).`); renderLibrary();
+        save(); closeSheet(); haptic("success"); toast(`${items.length} importada(s)!`); renderLibrary();
       }
 
       if (e.target.id === "beliefForm") {
@@ -1298,7 +1273,7 @@
         if (!item.current && !item.newBelief) return toast("Informe a crença.");
         addTax(item);
         state.beliefs = existing ? state.beliefs.map(x => x.id === item.id ? item : x) : [item, ...state.beliefs];
-        save(); closeSheet(); toast("Crença salva."); renderLibrary();
+        save(); closeSheet(); haptic("success"); toast("Crença salva!"); renderLibrary();
       }
 
       if (e.target.id === "bulkBeliefsForm") {
@@ -1307,11 +1282,11 @@
         const now = nowIso();
         const items = lines.map(line => {
           const [oldB, newB = ""] = line.split("=>").map(x => x.trim());
-          return { id: id(), title: oldB.slice(0, 54), type: "transicao", current: oldB, newBelief: newB, trigger: "", root: "", evidenceOld: "", evidenceNew: "", script: newB, intensity: 5, theme, category, tags, favorite: false, createdAt: now, updatedAt: now };
+          return { id: id(), title: oldB.slice(0, 50), type: "transicao", current: oldB, newBelief: newB, trigger: "", root: "", evidenceOld: "", evidenceNew: "", script: newB, intensity: 5, theme, category, tags, favorite: false, createdAt: now, updatedAt: now };
         });
         items.forEach(addTax);
         state.beliefs = [...items, ...state.beliefs];
-        save(); closeSheet(); toast(`${items.length} crença(s) importada(s).`); renderLibrary();
+        save(); closeSheet(); haptic("success"); toast(`${items.length} importada(s)!`); renderLibrary();
       }
 
       if (e.target.id === "insightForm") {
@@ -1324,17 +1299,17 @@
         if (!item.title && !item.text) return toast("Informe o insight.");
         addTax(item);
         state.insights = existing ? state.insights.map(x => x.id === item.id ? item : x) : [item, ...state.insights];
-        save(); closeSheet(); toast("Insight salvo."); renderLibrary();
+        save(); closeSheet(); haptic("success"); toast("Insight salvo!"); renderLibrary();
       }
 
       if (e.target.id === "bulkInsightsForm") {
         const chunks = splitBulk(fd.get("bulk"), fd.get("mode"));
         const theme = fd.get("theme").trim(), category = fd.get("category").trim(), tags = parseTags(fd.get("tags"));
         const now = nowIso();
-        const items = chunks.map(text => ({ id: id(), title: text.slice(0, 54), text, theme, category, tags, favorite: false, createdAt: now, updatedAt: now }));
+        const items = chunks.map(text => ({ id: id(), title: text.slice(0, 50), text, theme, category, tags, favorite: false, createdAt: now, updatedAt: now }));
         items.forEach(addTax);
         state.insights = [...items, ...state.insights];
-        save(); closeSheet(); toast(`${items.length} insight(s) importado(s).`); renderLibrary();
+        save(); closeSheet(); haptic("success"); toast(`${items.length} importado(s)!`); renderLibrary();
       }
 
       if (e.target.id === "imageForm") {
@@ -1350,7 +1325,7 @@
         };
         addTax(item);
         state.board = existing ? state.board.map(x => x.id === item.id ? item : x) : [item, ...state.board];
-        save(); closeSheet(); toast("Imagem salva."); setRoute("board");
+        save(); closeSheet(); haptic("success"); toast("Imagem salva!"); setRoute("board");
       }
 
       if (e.target.id === "taxonomyForm") {
@@ -1359,31 +1334,29 @@
         if (!name) return toast("Informe o nome.");
         if (type === "theme" && !state.themes.includes(name)) state.themes.push(name);
         if (type === "category" && !state.categories.includes(name)) state.categories.push(name);
-        save(); closeSheet(); toast("Criado."); renderLibrary();
+        save(); closeSheet(); haptic("success"); toast("Criado!"); renderLibrary();
       }
     });
 
-    window.addEventListener("beforeinstallprompt", e => {
-      e.preventDefault();
-      // Intencionalmente discreto: instalação pode ser adicionada em Ajustes no futuro.
-    });
+    // PWA install prompt
+    window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); });
 
+    // TTS voices
     if ("speechSynthesis" in window) {
       refreshVoices();
-      speechSynthesis.onvoiceschanged = () => {
-        refreshVoices();
-        if (route === "settings") renderSettings();
-      };
+      speechSynthesis.onvoiceschanged = () => { refreshVoices(); if (route === "settings") renderSettings(); };
     }
   }
 
+  // ─── Service Worker ───
   async function registerSW() {
     if ("serviceWorker" in navigator) {
       try { await navigator.serviceWorker.register("./sw.js"); }
-      catch (err) { console.warn("Service Worker não registrado:", err); }
+      catch (err) { console.warn("SW:", err); }
     }
   }
 
+  // ─── Init ───
   applySettings();
   bind();
   render();
