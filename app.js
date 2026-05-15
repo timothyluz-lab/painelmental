@@ -1,13 +1,19 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "4.0.0-design-premium";
-  const KEY = "painelMentalPwa.v4.designPremium";
+  const APP_VERSION = "5.0.0-sober-premium";
+  const KEY = "painelMentalPwa.v5.soberPremium";
   const LEGACY_KEYS = [
+    "painelMentalPwa.v4.designPremium",
     "painelMentalPwa.v3.crencas",
     "painelMentalPwa.v2.premium",
     "painelMentalPwa.v1"
   ];
+
+  // Paleta sóbria premium: graphite + silver, sem cores saturadas
+  const SOBER_PALETTE = ["#0a0a0b", "#18181b", "#27272a", "#3f3f46", "#52525b", "#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7", "#f4f4f5"];
+  // Paleta antiga (será migrada para o tom sóbrio quando detectada)
+  const LEGACY_COLORS = new Set(["#7c3aed","#6366f1","#2563eb","#06b6d4","#10b981","#f59e0b","#ef4444","#ec4899","#a855f7","#111827","#000000"]);
 
   const DEFAULT_STATE = {
     settings: {
@@ -15,8 +21,8 @@
       subtitle: "",
       opening: "",
       theme: "auto",
-      primary: "#7c3aed",
-      accent: "#06b6d4",
+      primary: "#18181b",
+      accent: "#71717a",
       fontScale: 1,
       motion: "on",
       tts: { voiceURI: "", rate: 0.96, pitch: 1, volume: 1 }
@@ -101,6 +107,9 @@
       merged.insights = merged.insights || [];
       merged.themes = merged.themes || [];
       merged.categories = merged.categories || [];
+      // Migra cores antigas (roxo/cyan saturados) para a paleta sóbria premium
+      if (LEGACY_COLORS.has(merged.settings.primary)) merged.settings.primary = "#18181b";
+      if (LEGACY_COLORS.has(merged.settings.accent)) merged.settings.accent = "#71717a";
       return merged;
     } catch {
       return clone(DEFAULT_STATE);
@@ -116,10 +125,26 @@
     document.title = state.settings.appName || "Meu Painel Mental";
     document.documentElement.dataset.theme = state.settings.theme || "auto";
     document.documentElement.dataset.motion = state.settings.motion || "on";
-    document.documentElement.style.setProperty("--primary", state.settings.primary || "#7c3aed");
-    document.documentElement.style.setProperty("--accent", state.settings.accent || "#06b6d4");
+    document.documentElement.style.setProperty("--primary", state.settings.primary || "#18181b");
+    document.documentElement.style.setProperty("--accent", state.settings.accent || "#71717a");
     document.documentElement.style.setProperty("--fs", state.settings.fontScale || 1);
-    $("meta[name='theme-color']")?.setAttribute("content", state.settings.theme === "light" ? "#f7f7fb" : "#030409");
+
+    // theme-color dinâmico premium (AMOLED no escuro, branco premium no claro)
+    const t = state.settings.theme;
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const isDark = t === "dark" || (t === "auto" && prefersDark);
+    const themeColor = isDark ? "#000000" : "#ffffff";
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+      if (!m.getAttribute("media")) m.setAttribute("content", themeColor);
+    });
+    // Cria/atualiza um meta theme-color genérico (sem media query) para Android/Chrome
+    let generic = document.querySelector('meta[name="theme-color"]:not([media])');
+    if (!generic) {
+      generic = document.createElement("meta");
+      generic.setAttribute("name", "theme-color");
+      document.head.appendChild(generic);
+    }
+    generic.setAttribute("content", themeColor);
   }
 
   function toast(message) {
@@ -454,7 +479,7 @@
                 ${opt("off", "Reduzir movimento", s.motion)}
               </select></div>
               <div class="field"><label>Cor principal</label><div class="color-row">
-                ${["#7c3aed","#6366f1","#2563eb","#06b6d4","#10b981","#f59e0b","#ef4444","#ec4899","#111827","#000000"].map(c => `<button class="color-dot ${s.primary === c ? "active" : ""}" style="background:${c}" data-color="${c}" aria-label="Cor ${c}"></button>`).join("")}
+                ${SOBER_PALETTE.map(c => `<button class="color-dot ${s.primary === c ? "active" : ""}" style="background:${c}" data-color="${c}" aria-label="Cor ${c}"></button>`).join("")}
               </div></div>
               <div class="field"><label>Tamanho da fonte</label><input id="fontScaleField" type="range" min=".9" max="1.2" step=".02" value="${s.fontScale}"></div>
             </div>
@@ -1374,6 +1399,15 @@
         refreshVoices();
         if (route === "settings") renderSettings();
       };
+    }
+
+    // Reage a mudanças do tema do sistema (modo "auto")
+    if (window.matchMedia) {
+      try {
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+          if ((state.settings.theme || "auto") === "auto") applySettings();
+        });
+      } catch (_) { /* Safari mais antigo */ }
     }
   }
 
